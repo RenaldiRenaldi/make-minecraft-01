@@ -149,10 +149,24 @@ export function buildChunk(world, cx, cy, cz) {
   return { data: new Float32Array(out), count: out.length / FLOATS_PER_VERTEX };
 }
 
+/**
+ * A unit cube built from a block definition, so a prop can wear its own tile on top, side and
+ * bottom — the same rule the world mesh follows. Torches, the miner's body and gold debris all
+ * come through here; the crack overlay keeps the single-tile buildCube below.
+ */
+export function buildBlockCube(def, glow = def.glow) {
+  return buildCubeFaces(def.top, def.side, def.bottom, glow);
+}
+
 /** A unit cube wearing one atlas tile on every face, for falling blocks and floating debris. */
 export function buildCube(tile, glow = 0) {
+  return buildCubeFaces(tile, tile, tile, glow);
+}
+
+/** The shared cube emitter: one tile per face group, six faces, twelve triangles. */
+function buildCubeFaces(topTile, sideTile, bottomTile, glow = 0) {
   const out = [];
-  const { u0, u1, v0, v1 } = tileUv(tile);
+  const tiles = [topTile, sideTile, sideTile, sideTile, sideTile, bottomTile];
   const uvs = [[0, 0], [1, 0], [1, 1], [0, 1]];
   const faces = [
     { corners: [[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]], light: 0.55 },
@@ -162,8 +176,10 @@ export function buildCube(tile, glow = 0) {
     { corners: [[1, 0, 1], [1, 0, 0], [1, 1, 0], [1, 1, 1]], light: 0.8 },
     { corners: [[0, 0, 0], [0, 0, 1], [0, 1, 1], [0, 1, 0]], light: 0.68 },
   ];
-  for (const face of faces) {
-    for (const c of [0, 1, 2, 0, 2, 3]) {
+  for (let f = 0; f < faces.length; f += 1) {
+    const face = faces[f];
+    const { u0, u1, v0, v1 } = tileUv(tiles[f]);
+    for (const c of TRI_ORDER) {
       const corner = face.corners[c];
       out.push(corner[0] - 0.5, corner[1] - 0.5, corner[2] - 0.5,
         u0 + uvs[c][0] * (u1 - u0), v0 + uvs[c][1] * (v1 - v0), face.light, glow);

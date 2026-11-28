@@ -47,6 +47,23 @@ function blend(a, b, t) {
   };
 }
 
+/**
+ * The gold workings have no sky at all: a soot-brown haze that kills the distance at twenty blocks,
+ * so the tunnel end reads as depth rather than as open air. Torch light is the renderer's job.
+ */
+export const CAVE = {
+  zenith: [0.05, 0.038, 0.03],
+  horizon: [0.11, 0.078, 0.05],
+  nadir: [0.02, 0.016, 0.014],
+  fog: [0.055, 0.042, 0.032],
+  sunGlow: 0.08,
+};
+
+/** The palette for an underground frame: no alarm, no sun, just the torch haze. */
+export function caveAtmosphere() {
+  return { ...CAVE, alarm: false, cave: true };
+}
+
 /** How the sky should look for an integrity percentage. */
 export function atmosphere(integrity) {
   const value = Math.max(0, Math.min(100, integrity));
@@ -57,12 +74,6 @@ export function atmosphere(integrity) {
   else if (value >= dangerAt) state = blend(DAY, DUSK, (duskAt - value) / (duskAt - dangerAt));
   else state = blend(DUSK, DANGER, (dangerAt - value) / dangerAt);
 
-  const alarm = value < dangerAt;
-  const dusk = value < duskAt;
-  return {
-    ...state,
-    alarm,
-    dusk,
-    css: `linear-gradient(180deg, rgba(${Math.round(state.zenith[0] * 255)},${Math.round(state.zenith[1] * 255)},${Math.round(state.zenith[2] * 255)},0.0) 0%, rgba(${Math.round(state.horizon[0] * 255)},${Math.round(state.horizon[1] * 255)},${Math.round(state.horizon[2] * 255)},0.22) 100%)`,
-  };
+  // Only the alarm flag is consumed by the HUD; the colours go straight to the renderer.
+  return { ...state, alarm: value < dangerAt };
 }

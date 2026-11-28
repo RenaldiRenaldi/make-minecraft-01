@@ -36,6 +36,35 @@ for (const name of covers) {
   if (bytes > 262144) console.warn(`screenshots/${name}: ${(bytes / 1024).toFixed(0)} KiB is over the 256 KiB cap`);
 }
 
+// The gate also caps the entry page itself at 1 MiB, separately from the game/ folder total.
+const indexBytes = statSync(join(here, 'game', 'index.html')).size;
+if (indexBytes > 1048576) console.warn(`game/index.html: ${(indexBytes / 1024).toFixed(0)} KiB is over the 1 MiB cap`);
+
+// The rest of the scorer's caps: 993 entries and 48 MiB beneath game/. Measuring here is cheap and
+// a stray artefact is far cheaper to drop now than to lose the entry to in the grader.
+function measure(path: string): { files: number; bytes: number } {
+  const stats = statSync(path);
+  if (stats.isFile()) return { files: 1, bytes: stats.size };
+  let files = 0;
+  let bytes = 0;
+  for (const entry of readdirSync(path)) {
+    const child = measure(join(path, entry));
+    files += child.files;
+    bytes += child.bytes;
+  }
+  return { files, bytes };
+}
+
+const gameSize = measure(join(here, 'game'));
+if (gameSize.files > 993) console.warn(`game/: ${gameSize.files} entries is over the 993 cap`);
+if (gameSize.bytes > 50331648) {
+  console.warn(`game/: ${(gameSize.bytes / 1048576).toFixed(1)} MiB is over the 48 MiB cap`);
+}
+console.log(
+  `hand-in: game/ ${gameSize.files} entries / ${(gameSize.bytes / 1024).toFixed(0)} KiB, `
+  + `${covers.length} screenshot${covers.length === 1 ? '' : 's'}`,
+);
+
 // The scorer's caps (reference/gate.json): 4 screenshots at most, 256 KiB each, under 993
 // files and 48 MiB beneath game/, and no path under game/ longer than 1000 bytes.
 writeFileSync(

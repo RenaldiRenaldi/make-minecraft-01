@@ -42,7 +42,13 @@ function bevel(ctx, ox, oy) {
 
 function grassTop(ctx, ox, oy, rng) {
   base(ctx, ox, oy, '#33b39a');
-  speckle(ctx, ox, oy, rng, ['#2a9c86', '#45cbb0', '#298f7d', '#5adcc1'], 120, 2);
+  // A few soft clumps first, then a lighter salt-and-pepper: at 512px the turf reads as turf
+  // rather than as television static.
+  for (let i = 0; i < 10; i += 1) {
+    ctx.fillStyle = pick(rng, ['#2f9e88', '#3bbda4', '#2c9481']);
+    ctx.fillRect(ox + Math.floor(rng() * 29), oy + Math.floor(rng() * 29), 3 + Math.floor(rng() * 3), 2 + Math.floor(rng() * 3));
+  }
+  speckle(ctx, ox, oy, rng, ['#2a9c86', '#45cbb0', '#298f7d', '#5adcc1'], 96, 2);
   for (let i = 0; i < 14; i += 1) {
     ctx.fillStyle = '#1f7d6e';
     ctx.fillRect(ox + Math.floor(rng() * 32), oy + Math.floor(rng() * 32), 2, 1);
@@ -267,6 +273,194 @@ function pebble(ctx, ox, oy, rng) {
   }
 }
 
+function pig(ctx, ox, oy, rng) {
+  // A muted rose hide, not a nursery pink: it has to sit in the same dusk as the turf.
+  base(ctx, ox, oy, '#c78b82');
+  speckle(ctx, ox, oy, rng, ['#b87c74', '#d5a096', '#bd837a'], 70, 2);
+  for (let i = 0; i < 6; i += 1) {
+    ctx.fillStyle = 'rgba(122, 75, 71, 0.35)';
+    ctx.fillRect(ox + Math.floor(rng() * 29), oy + Math.floor(rng() * 29), 3, 1);
+  }
+}
+
+function pigSnout(ctx, ox, oy, rng) {
+  base(ctx, ox, oy, '#b1766e');
+  speckle(ctx, ox, oy, rng, ['#a06a63', '#c08b81'], 48, 2);
+  ctx.fillStyle = '#6f423e';
+  ctx.fillRect(ox + 9, oy + 12, 4, 6);
+  ctx.fillRect(ox + 19, oy + 12, 4, 6);
+  ctx.fillStyle = 'rgba(255, 220, 210, 0.28)';
+  ctx.fillRect(ox + 8, oy + 10, 16, 1);
+}
+
+function pigEye(ctx, ox, oy) {
+  base(ctx, ox, oy, '#2b2124');
+  ctx.fillStyle = '#fff4e2';
+  ctx.fillRect(ox + 12, oy + 11, 2, 2);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+  ctx.fillRect(ox + 11, oy + 18, 1, 1);
+}
+
+function lava(ctx, ox, oy, rng) {
+  // Molten rock: dark crust plates over a hot core, so it reads as lava rather than orange stone.
+  base(ctx, ox, oy, '#a82c0c');
+  speckle(ctx, ox, oy, rng, ['#cf3f10', '#8f2208', '#e85a16'], 96, 3);
+  for (let i = 0; i < 7; i += 1) {
+    ctx.fillStyle = 'rgba(110, 24, 8, 0.75)';
+    const x = ox + Math.floor(rng() * 28);
+    const y = oy + Math.floor(rng() * 28);
+    ctx.fillRect(x, y, 2 + Math.floor(rng() * 4), 1 + Math.floor(rng() * 2));
+  }
+  for (let i = 0; i < 5; i += 1) {
+    ctx.fillStyle = 'rgba(255, 170, 70, 0.85)';
+    ctx.fillRect(ox + Math.floor(rng() * 30), oy + Math.floor(rng() * 30), 2, 1);
+  }
+  const glow = ctx.createRadialGradient(ox + 16, oy + 16, 1, ox + 16, oy + 16, 16);
+  glow.addColorStop(0, 'rgba(255, 140, 60, 0.35)');
+  glow.addColorStop(1, 'rgba(220, 80, 20, 0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(ox, oy, SIZE, SIZE);
+}
+
+function goldOre(ctx, ox, oy, rng) {
+  // Dark working rock with fat, bright nuggets: at 512px the seams have to jump out of a torch-lit
+  // tunnel, so the metal is nearly white at the core and deep amber at the edge.
+  base(ctx, ox, oy, '#4a4038');
+  speckle(ctx, ox, oy, rng, ['#3d342d', '#584b40', '#332b25'], 90, 3);
+  ctx.fillStyle = 'rgba(206, 208, 210, 0.18)';
+  for (let i = 0; i < 5; i += 1) {
+    ctx.fillRect(ox + Math.floor(rng() * 28), oy + Math.floor(rng() * 28), 3, 2);
+  }
+  for (let i = 0; i < 7; i += 1) {
+    const x = ox + 4 + Math.floor(rng() * 21);
+    const y = oy + 4 + Math.floor(rng() * 21);
+    const r = 2 + Math.floor(rng() * 3);
+    ctx.fillStyle = '#8a6512';
+    ctx.beginPath();
+    ctx.ellipse(x + 1, y + 1, r + 1, r, 0.3, 0, Math.PI * 2);
+    ctx.fill();
+    // Saturated yellow through the middle, not amber: torch light already warms everything it
+    // touches, so the metal has to start a shade cooler to still read as gold.
+    ctx.fillStyle = '#ffd92e';
+    ctx.beginPath();
+    ctx.ellipse(x, y, r, r - 0.6, 0.3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#fffbe0';
+    ctx.fillRect(x - 1, y - 2, 2, 2);
+  }
+}
+
+function torchTile(ctx, ox, oy, rng) {
+  // A short torch cube seen from any side: a hot flame over a dark iron collar.
+  base(ctx, ox, oy, '#3a2a1c');
+  speckle(ctx, ox, oy, rng, ['#2c2014', '#4b3623'], 40, 2);
+  const flame = ctx.createRadialGradient(ox + 16, oy + 13, 1, ox + 16, oy + 15, 15);
+  flame.addColorStop(0, '#fffbe6');
+  flame.addColorStop(0.28, '#ffe07a');
+  flame.addColorStop(0.6, '#ff9a2c');
+  flame.addColorStop(1, 'rgba(214, 72, 12, 0)');
+  ctx.fillStyle = flame;
+  ctx.beginPath();
+  ctx.ellipse(ox + 16, oy + 13, 11, 13, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#e2d3bd';
+  ctx.fillRect(ox + 13, oy + 22, 6, 2);
+}
+
+function fireTile(ctx, ox, oy, rng) {
+  // Flame, not lava: vertical tongues of hot colour on a transparent-looking hot core.
+  base(ctx, ox, oy, '#e2430c');
+  for (let i = 0; i < 7; i += 1) {
+    const x = ox + 2 + Math.floor(rng() * 28);
+    const h = 9 + Math.floor(rng() * 20);
+    ctx.fillStyle = pick(rng, ['#ff7a1e', '#ffa63a', '#d33a08']);
+    ctx.beginPath();
+    ctx.moveTo(x, oy + 32);
+    ctx.quadraticCurveTo(x - 4, oy + 32 - h * 0.6, x + 1, oy + 32 - h);
+    ctx.quadraticCurveTo(x + 5, oy + 32 - h * 0.5, x + 4, oy + 32);
+    ctx.closePath();
+    ctx.fill();
+  }
+  // A small hot root at the base, not a wash over the tile: a big core turns a flame cube into a
+  // glowing blob and the fire stops reading as fire.
+  const core = ctx.createRadialGradient(ox + 16, oy + 27, 1, ox + 16, oy + 27, 9);
+  core.addColorStop(0, 'rgba(255, 249, 220, 0.75)');
+  core.addColorStop(0.5, 'rgba(255, 196, 84, 0.35)');
+  core.addColorStop(1, 'rgba(255, 120, 30, 0)');
+  ctx.fillStyle = core;
+  ctx.fillRect(ox, oy, SIZE, SIZE);
+  // Cooler, darker tips at the top corners so a stack of cubes reads as licking tongues.
+  ctx.fillStyle = 'rgba(120, 24, 4, 0.35)';
+  ctx.fillRect(ox, oy, SIZE, 5);
+}
+
+function skinTile(ctx, ox, oy, rng) {
+  // The same warm tan as the held hand, with soot and a scorch that runs up from the collar.
+  base(ctx, ox, oy, '#c08a63');
+  speckle(ctx, ox, oy, rng, ['#b47e58', '#cb9871', '#a9724e'], 70, 2);
+  for (let i = 0; i < 5; i += 1) {
+    ctx.fillStyle = 'rgba(46, 26, 16, 0.35)';
+    ctx.fillRect(ox + Math.floor(rng() * 28), oy + 20 + Math.floor(rng() * 10), 3 + Math.floor(rng() * 4), 2);
+  }
+}
+
+function faceTile(ctx, ox, oy, rng) {
+  // A miner's face, soot to the brow and eyes wide: at 512px in a dark tunnel this is what turns
+  // a warm brown box into a man.
+  base(ctx, ox, oy, '#c08a63');
+  speckle(ctx, ox, oy, rng, ['#b47e58', '#cb9871'], 40, 2);
+  ctx.fillStyle = 'rgba(38, 24, 16, 0.72)';
+  ctx.fillRect(ox, oy + 20, SIZE, 12);
+  ctx.fillStyle = 'rgba(24, 16, 12, 0.5)';
+  ctx.fillRect(ox + 2, oy + 24, 10, 5);
+  ctx.fillRect(ox + 21, oy + 25, 8, 4);
+  // Brows, eyes, and a set mouth: the three marks that read at any size.
+  ctx.fillStyle = '#2b1a10';
+  ctx.fillRect(ox + 6, oy + 12, 7, 2);
+  ctx.fillRect(ox + 19, oy + 12, 7, 2);
+  ctx.fillStyle = '#fff6e6';
+  ctx.fillRect(ox + 7, oy + 15, 5, 4);
+  ctx.fillRect(ox + 20, oy + 15, 5, 4);
+  ctx.fillStyle = '#14100c';
+  ctx.fillRect(ox + 9, oy + 16, 2, 3);
+  ctx.fillRect(ox + 22, oy + 16, 2, 3);
+  ctx.fillStyle = '#5d3326';
+  ctx.fillRect(ox + 12, oy + 27, 9, 2);
+  // Heat on the cheeks.
+  ctx.fillStyle = 'rgba(255, 140, 60, 0.28)';
+  ctx.fillRect(ox + 3, oy + 19, 6, 3);
+  ctx.fillRect(ox + 23, oy + 19, 6, 3);
+}
+
+function tunicTile(ctx, ox, oy, rng) {
+  // Work leather over a wool shirt: dark, so the flames read against the body instead of it.
+  base(ctx, ox, oy, '#4a3a2c');
+  speckle(ctx, ox, oy, rng, ['#3d2f23', '#564333', '#33271d'], 80, 3);
+  ctx.fillStyle = '#2a2018';
+  ctx.fillRect(ox, oy + 12, SIZE, 2);
+  ctx.fillStyle = '#6d5741';
+  for (let i = 0; i < 5; i += 1) ctx.fillRect(ox + 3 + i * 6, oy + 14, 2, 1);
+  ctx.fillStyle = 'rgba(255, 150, 60, 0.18)';
+  ctx.fillRect(ox, oy + 24, SIZE, SIZE - 24);
+}
+
+function windowTile(ctx, ox, oy) {
+  base(ctx, ox, oy, '#8a5a2b');
+  ctx.fillStyle = '#e6ad63';
+  ctx.fillRect(ox + 2, oy + 2, 28, 28);
+  const g = ctx.createRadialGradient(ox + 16, oy + 15, 1, ox + 16, oy + 15, 16);
+  g.addColorStop(0, 'rgba(255, 244, 202, 0.95)');
+  g.addColorStop(0.6, 'rgba(255, 208, 128, 0.35)');
+  g.addColorStop(1, 'rgba(255, 190, 100, 0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(ox + 2, oy + 2, 28, 28);
+  ctx.fillStyle = '#7a4d25';
+  ctx.fillRect(ox + 14, oy + 2, 3, 28);
+  ctx.fillRect(ox + 2, oy + 14, 28, 3);
+  ctx.fillStyle = 'rgba(255, 250, 225, 0.5)';
+  ctx.fillRect(ox + 5, oy + 5, 7, 2);
+}
+
 /** Draw one cloud puff field on its own transparent canvas. */
 function cloudSprite() {
   const c = document.createElement('canvas');
@@ -317,6 +511,17 @@ export function createAtlas() {
     [TILE.CRACK]: crack,
     [TILE.GLOW]: glowTile,
     [TILE.PEBBLE]: pebble,
+    [TILE.PIG]: pig,
+    [TILE.PIG_SNOUT]: pigSnout,
+    [TILE.PIG_EYE]: pigEye,
+    [TILE.WINDOW]: windowTile,
+    [TILE.LAVA]: lava,
+    [TILE.GOLD]: goldOre,
+    [TILE.TORCH]: torchTile,
+    [TILE.FIRE]: fireTile,
+    [TILE.SKIN]: skinTile,
+    [TILE.TUNIC]: tunicTile,
+    [TILE.FACE]: faceTile,
   };
 
   for (const [indexText, draw] of Object.entries(drawers)) {

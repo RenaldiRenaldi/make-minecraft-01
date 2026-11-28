@@ -44,8 +44,12 @@ export class Input {
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     window.addEventListener('mousemove', (e) => {
       if (!this.locked) return;
-      this.dx += e.movementX || 0;
-      this.dy += e.movementY || 0;
+      // A stale pointer delta can arrive just after the lock is taken, sometimes as a few thousand
+      // pixels, and snap the camera somewhere else entirely; clamp each event to a human flick.
+      const dx = e.movementX || 0;
+      const dy = e.movementY || 0;
+      this.dx += Math.max(-160, Math.min(160, dx));
+      this.dy += Math.max(-160, Math.min(160, dy));
     });
     window.addEventListener('wheel', (e) => {
       if (!this.locked) return;
@@ -82,10 +86,14 @@ export class Input {
     if (document.exitPointerLock) document.exitPointerLock();
   }
 
-  /** Drop every held key and button, so a lost window never leaves the pickaxe swinging. */
+  /**
+   * Drop every held key, button and queued action, so a lost window never leaves the pickaxe
+   * swinging — and a key tapped as focus left cannot fire into the pause card on return.
+   */
   release() {
     this.keys.clear();
     this.buttons = [false, false];
+    this.actions = [];
     this.dx = 0;
     this.dy = 0;
     this.wheel = 0;

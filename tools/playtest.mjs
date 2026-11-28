@@ -129,12 +129,24 @@ const after = await evaluate('window.__game.player.pos.slice()');
 check('move: W changes position', Math.hypot(after[0] - before[0], after[2] - before[2]) > 0.5,
   `moved ${Math.hypot(after[0] - before[0], after[2] - before[2]).toFixed(2)}`);
 
-await press('Space', ' ');
-await tick(0.02);
-await press('Space', ' ');
-await tick(0.02);
-const jumpState = await evaluate('({ y: window.__game.player.pos[1], jumps: window.__game.player.jumpsLeft, vy: window.__game.player.vel[1] })');
-check('jump: double jump leaves one jump left', jumpState.jumps <= 1 && jumpState.vy > 0, JSON.stringify(jumpState));
+// The live render loop keeps stepping the game between protocol calls, so by the time a velocity
+// is read back the second jump has already been spent and gravity has taken over. Step the same
+// handler path (queued action -> handleActions -> player.update) in one call instead, which makes
+// the assertion exact: one jump left after the first Space, none after the second, and rising.
+const jumpState = await evaluate(`(() => {
+  const g = window.__game;
+  g.player.spawn();
+  g.player.grounded = true;
+  g.update(1 / 60);
+  g.input.actions.push('Space');
+  g.update(1 / 60);
+  const first = { jumps: g.player.jumpsLeft, vy: g.player.vel[1] };
+  g.input.actions.push('Space');
+  g.update(1 / 60);
+  return { first, jumps: g.player.jumpsLeft, vy: g.player.vel[1] };
+})()`);
+check('jump: a second Space in mid-air spends the other jump and pushes up',
+  jumpState.first.jumps === 1 && jumpState.jumps === 0 && jumpState.vy > 5, JSON.stringify(jumpState));
 await tick(0.6);
 
 // Mine the turf directly ahead, holding LMB for a full break.
@@ -156,11 +168,16 @@ check('mine: targeted block removed', mined.block !== 0 && mineAfter.air, JSON.s
 check('mine: bag gained a block', mineAfter.counts.some((n, i) => n > mined.before[i]));
 
 // Place a block into the hole we just mined, from a safe distance.
+// Stand beside the hole, not on the house's corner post three blocks south of it: the old spot was
+// inside a wall, so the pickaxe target was the block the eye was already in and no plank could
+// ever be spent. One block east keeps the hole in clear line of sight and keeps the player on turf.
 await evaluate(`(() => {
   const g = window.__game;
   const h = ${JSON.stringify(mined.hit)};
   g.slot = 0;
-  g.player.pos = [h.x + 0.5, 27, h.z + 3.5];
+  g.player.pos = [h.x + 1.5, 27, h.z + 0.5];
+  g.player.vel = [0, 0, 0];
+  g.player.grounded = true;
   window.__aim(h.x, h.y - 1, h.z);
 })()`);
 await evaluate('window.__game.update(1 / 60)');

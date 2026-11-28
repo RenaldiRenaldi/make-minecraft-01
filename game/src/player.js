@@ -16,14 +16,14 @@ export class Player {
     this.bob = 0;
     this.yaw = 0;
     this.pitch = -0.12;
-    this.walked = 0;
     this.spawn();
   }
 
   spawn() {
     const home = ISLES.home;
-    const x = Math.floor(home.x) + 0.5;
-    const z = Math.floor(home.z + 2) + 0.5;
+    // West of the keep-house, looking across the tree and the house toward the beacon.
+    const x = Math.floor(home.x - 4) + 0.5;
+    const z = Math.floor(home.z + 1) + 0.5;
     let y = home.top + 1;
     while (this.world.isSolid(Math.floor(x), Math.floor(y), Math.floor(z)) && y < home.top + 6) y += 1;
     this.pos = [x, y, z];
@@ -34,7 +34,6 @@ export class Player {
     this.pitch = -0.14;
     this.jumpsLeft = 2;
     this.jumpBuffer = 0;
-    this.walked = 0;
   }
 
   collides(x, y, z) {
@@ -169,14 +168,21 @@ export class Player {
     const horizontal = Math.hypot(this.vel[0], this.vel[2]);
     if (this.grounded && horizontal > 0.6) this.bob += dt * horizontal * 1.55;
     else this.bob += dt * 0.8;
-    this.walked += horizontal * dt;
 
     if (!wasGrounded && this.grounded && this.vel[1] === 0) events.push('land');
   }
 
   eye() {
     const bob = this.grounded ? Math.sin(this.bob) * 0.035 : 0;
-    return [this.pos[0], this.pos[1] + PLAYER.eye + bob, this.pos[2]];
+    // A little sideways weight at speed: in a three-high tunnel the walls are close enough that a
+    // dead-central camera reads as a floating eye rather than as somebody walking.
+    const speed = Math.hypot(this.vel[0], this.vel[2]);
+    const sway = this.grounded ? Math.sin(this.bob * 0.5) * Math.min(0.018, speed * 0.003) : 0;
+    return [
+      this.pos[0] + Math.cos(this.yaw) * sway,
+      this.pos[1] + PLAYER.eye + bob,
+      this.pos[2] + Math.sin(this.yaw) * sway,
+    ];
   }
 
   lookDir() {

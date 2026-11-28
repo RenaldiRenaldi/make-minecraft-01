@@ -98,6 +98,7 @@ export class Hud {
       statTime: $('stat-time'),
       statFallen: $('stat-fallen'),
       statRepaired: $('stat-repaired'),
+      gold: $('gold-count'),
       danger: $('danger'),
       flash: $('flash'),
       title: $('screen-title'),
@@ -148,38 +149,99 @@ export class Hud {
     const size = this.el.held.width;
     ctx.clearRect(0, 0, size, size);
 
-    // Pickaxe: a pale handle under a slate head, angled in from the bottom-right corner.
+    // Pickaxe: a pale handle under a slate head, angled in from the bottom-right corner. It is
+    // drawn big on purpose — at 512px the tool has to read as a tool, not a grey smudge.
     ctx.save();
-    ctx.translate(size * 0.06, size * 0.02);
-    ctx.rotate(-0.16);
+    ctx.translate(size * 0.06, size * 0.06);
+    ctx.rotate(-0.2);
     ctx.fillStyle = '#6b4a2b';
     ctx.beginPath();
-    ctx.roundRect(size * 0.5, size * 0.18, size * 0.075, size * 0.74, 10);
+    ctx.roundRect(size * 0.44, size * 0.20, size * 0.125, size * 0.76, size * 0.032);
     ctx.fill();
     ctx.fillStyle = 'rgba(255,236,205,0.18)';
-    ctx.fillRect(size * 0.5, size * 0.18, size * 0.022, size * 0.74);
+    ctx.fillRect(size * 0.44, size * 0.20, size * 0.036, size * 0.76);
+    ctx.fillStyle = 'rgba(30,16,8,0.26)';
+    ctx.fillRect(size * 0.532, size * 0.20, size * 0.033, size * 0.76);
+
     ctx.fillStyle = '#3f5666';
     ctx.beginPath();
-    ctx.moveTo(size * 0.36, size * 0.2);
-    ctx.quadraticCurveTo(size * 0.56, size * 0.02, size * 0.78, size * 0.16);
-    ctx.lineTo(size * 0.72, size * 0.3);
-    ctx.quadraticCurveTo(size * 0.56, size * 0.18, size * 0.4, size * 0.32);
+    ctx.moveTo(size * 0.20, size * 0.20);
+    ctx.quadraticCurveTo(size * 0.52, size * 0.0, size * 0.90, size * 0.15);
+    ctx.lineTo(size * 0.83, size * 0.35);
+    ctx.quadraticCurveTo(size * 0.52, size * 0.17, size * 0.27, size * 0.37);
     ctx.closePath();
     ctx.fill();
     ctx.fillStyle = 'rgba(190,220,235,0.35)';
     ctx.beginPath();
-    ctx.moveTo(size * 0.38, size * 0.21);
-    ctx.quadraticCurveTo(size * 0.56, size * 0.06, size * 0.75, size * 0.17);
-    ctx.lineTo(size * 0.72, size * 0.21);
-    ctx.quadraticCurveTo(size * 0.56, size * 0.11, size * 0.41, size * 0.25);
+    ctx.moveTo(size * 0.225, size * 0.21);
+    ctx.quadraticCurveTo(size * 0.52, size * 0.035, size * 0.865, size * 0.16);
+    ctx.lineTo(size * 0.83, size * 0.205);
+    ctx.quadraticCurveTo(size * 0.52, size * 0.10, size * 0.255, size * 0.26);
     ctx.closePath();
     ctx.fill();
+    ctx.strokeStyle = 'rgba(8,18,26,0.45)';
+    ctx.lineWidth = size * 0.014;
+    ctx.beginPath();
+    ctx.moveTo(size * 0.27, size * 0.37);
+    ctx.quadraticCurveTo(size * 0.52, size * 0.17, size * 0.83, size * 0.35);
+    ctx.stroke();
     ctx.restore();
 
-    const block = isoBlock(this.atlas, id, 220);
+    // The block in hand, small and low-left so the fist and the pickaxe stay the loudest thing.
+    const block = isoBlock(this.atlas, id, 240);
     ctx.save();
     ctx.globalAlpha = mode === 'mine' ? 0.5 : 0.96;
-    ctx.drawImage(block, size * 0.1, size * 0.4, size * 0.62, size * 0.62);
+    ctx.drawImage(block, size * 0.02, size * 0.47, size * 0.46, size * 0.46);
+    ctx.restore();
+
+    // Forearm: a blocky skin-toned bar entering from the bottom-right corner under the fist.
+    ctx.save();
+    ctx.translate(size * 0.775, size * 0.731);
+    ctx.rotate(0.88);
+    ctx.fillStyle = '#b07b55';
+    ctx.beginPath();
+    ctx.roundRect(-size * 0.05, -size * 0.10, size * 0.42, size * 0.20, size * 0.03);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,226,196,0.18)';
+    ctx.fillRect(-size * 0.04, -size * 0.10, size * 0.40, size * 0.036);
+    ctx.fillStyle = 'rgba(84,48,28,0.26)';
+    ctx.fillRect(-size * 0.04, size * 0.064, size * 0.40, size * 0.036);
+    ctx.restore();
+
+    // The hand: palm behind the shaft, four fingers wrapping its front, a thumb over the top.
+    // Drawn in the pickaxe's own rotated frame so the shaft sits square in the fist.
+    ctx.save();
+    ctx.translate(size * 0.06, size * 0.06);
+    ctx.rotate(-0.2);
+    ctx.fillStyle = '#c08a63';
+    ctx.beginPath();
+    ctx.roundRect(size * 0.455, size * 0.685, size * 0.22, size * 0.235, size * 0.03);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,226,196,0.2)';
+    ctx.beginPath();
+    ctx.roundRect(size * 0.455, size * 0.685, size * 0.22, size * 0.058, size * 0.026);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(84,48,28,0.24)';
+    ctx.fillRect(size * 0.643, size * 0.695, size * 0.032, size * 0.21);
+
+    for (let i = 0; i < 4; i += 1) {
+      const fy = size * (0.69 + i * 0.052);
+      ctx.fillStyle = i % 2 === 0 ? '#c48f68' : '#bd8760';
+      ctx.beginPath();
+      ctx.roundRect(size * 0.39, fy, size * 0.13, size * 0.045, size * 0.015);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,226,196,0.2)';
+      ctx.fillRect(size * 0.39, fy, size * 0.13, size * 0.008);
+      ctx.fillStyle = 'rgba(84,48,28,0.3)';
+      ctx.fillRect(size * 0.39, fy + size * 0.037, size * 0.13, size * 0.008);
+    }
+
+    ctx.fillStyle = '#cb9871';
+    ctx.beginPath();
+    ctx.roundRect(size * 0.375, size * 0.628, size * 0.16, size * 0.062, size * 0.022);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(84,48,28,0.3)';
+    ctx.fillRect(size * 0.375, size * 0.681, size * 0.16, size * 0.009);
     ctx.restore();
   }
 
@@ -199,7 +261,7 @@ export class Hud {
       this.el.value.textContent = String(pct);
       this.el.fill.style.width = `${Math.max(0, state.integrity)}%`;
       this.el.bar.setAttribute('aria-valuenow', String(pct));
-      const tier = pct < CRUMBLE.danger ? 'crit' : pct < 60 ? 'warn' : 'good';
+      const tier = pct < CRUMBLE.danger ? 'crit' : pct < CRUMBLE.duskAt ? 'warn' : 'good';
       if (c.tier !== tier) {
         c.tier = tier;
         this.el.integrity.classList.toggle('warn', tier === 'warn');
@@ -276,6 +338,11 @@ export class Hud {
     if (c.repaired !== state.repaired) {
       c.repaired = state.repaired;
       this.el.statRepaired.textContent = String(state.repaired);
+    }
+    if (c.gold !== state.gold) {
+      c.gold = state.gold;
+      this.el.gold.textContent = String(state.gold ?? 0);
+      this.el.gold.parentElement.classList.toggle('has', (state.gold ?? 0) > 0);
     }
 
     if (c.hint !== state.showHint) {

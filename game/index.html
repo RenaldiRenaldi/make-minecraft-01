@@ -34,7 +34,7 @@
         <span class="eyebrow">Crumble front</span>
         <b id="front-count">0 edges</b>
       </div>
-      <div class="integrity__foot" style="margin-top:6px">
+      <div class="integrity__foot integrity__foot--gap">
         <span>Next collapse</span>
         <b id="collapse-time">0.0s</b>
       </div>
@@ -58,6 +58,7 @@
   <div><span>Time aloft</span><b id="stat-time">0:00</b></div>
   <div><span>Blocks fallen</span><b id="stat-fallen">0</b></div>
   <div><span>Blocks repaired</span><b id="stat-repaired">0</b></div>
+  <div class="gold"><span>Gold ore</span><b id="gold-count">0</b></div>
 </div>
 
 <div class="crosshair" id="crosshair" aria-hidden="true"><i></i></div>
@@ -72,12 +73,12 @@
 </div>
 
 <div class="card hint" id="hint">
-  <b>WASD</b> move · <b>Mouse</b> look · <b>Space</b> jump, again to double-jump<br />
-  <b>Left click</b> mine · <b>Right click</b> place · <b>1-7</b> pick a block<br />
-        <b>E</b> light the beacon · <b>Esc</b> pause · <b>M</b> mute
+  <div class="hint__row"><kbd>WASD</kbd> move · <kbd>Mouse</kbd> look · <kbd>Space</kbd> jump ×2</div>
+  <div class="hint__row"><kbd>LMB</kbd> mine · <kbd>RMB</kbd> place · <kbd>1-7</kbd> blocks</div>
+  <div class="hint__row"><kbd>E</kbd> beacon · <kbd>Esc</kbd> pause · <kbd>M</kbd> mute</div>
 </div>
 
-<canvas class="held" id="held" width="380" height="380" aria-hidden="true"></canvas>
+<canvas class="held" id="held" width="560" height="560" aria-hidden="true"></canvas>
 </main>
 
 <section class="screen" id="screen-title">

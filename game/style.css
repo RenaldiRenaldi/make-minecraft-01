@@ -85,7 +85,7 @@ html, body {
   inset: 0;
   z-index: 5;
   pointer-events: none;
-  font-size: 15px;
+  font-size: 16px;
   letter-spacing: 0.02em;
 }
 
@@ -101,7 +101,7 @@ html, body {
 
 .eyebrow {
   margin: 0;
-  font-size: 10.5px;
+  font-size: 11.5px;
   letter-spacing: 0.22em;
   text-transform: uppercase;
   color: rgba(255, 236, 205, 0.68);
@@ -110,9 +110,9 @@ html, body {
 
 .hud__left {
   position: absolute;
-  top: 22px;
-  left: 22px;
-  width: 348px;
+  top: 20px;
+  left: 20px;
+  width: 392px;
 }
 
 .integrity {
@@ -130,7 +130,7 @@ html, body {
 }
 
 .integrity__value {
-  font-size: 46px;
+  font-size: 54px;
   line-height: 0.92;
   font-weight: 800;
   letter-spacing: -0.03em;
@@ -139,7 +139,7 @@ html, body {
   text-shadow: 0 4px 18px rgba(0, 0, 0, 0.5);
 }
 .integrity__value small {
-  font-size: 19px;
+  font-size: 22px;
   margin-left: 2px;
   opacity: 0.75;
   font-weight: 700;
@@ -149,8 +149,8 @@ html, body {
 
 .integrity__bar {
   position: relative;
-  margin: 11px 0 9px;
-  height: 20px;
+  margin: 12px 0 10px;
+  height: 24px;
   border-radius: 6px;
   background: rgba(0, 0, 0, 0.42);
   border: 1px solid rgba(255, 255, 255, 0.14);
@@ -190,13 +190,14 @@ html, body {
   justify-content: space-between;
   align-items: center;
   gap: 10px;
-  font-size: 12.5px;
+  font-size: 13.5px;
   color: rgba(255, 236, 205, 0.72);
 }
 .integrity__foot b {
   color: var(--cream);
   font-variant-numeric: tabular-nums;
 }
+.integrity__foot--gap { margin-top: 6px; }
 
 .collapse {
   margin-top: 10px;
@@ -221,16 +222,16 @@ html, body {
    three embers the beacon needs. */
 .hud__right {
   position: absolute;
-  top: 22px;
-  right: 22px;
-  width: 252px;
+  top: 20px;
+  right: 20px;
+  width: 292px;
   text-align: right;
   border-top: 3px solid var(--amber);
 }
 
 .beacon__count {
-  margin: 6px 0 2px;
-  font-size: 38px;
+  margin: 8px 0 2px;
+  font-size: 44px;
   font-weight: 800;
   line-height: 1;
   letter-spacing: -0.03em;
@@ -239,7 +240,7 @@ html, body {
 }
 .beacon__count small {
   display: block;
-  font-size: 12px;
+  font-size: 13px;
   letter-spacing: 0.18em;
   text-transform: uppercase;
   font-weight: 700;
@@ -254,9 +255,9 @@ html, body {
 .embers {
   display: flex;
   justify-content: flex-end;
-  gap: 7px;
-  margin-top: 11px;
-  padding-top: 10px;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 11px;
   border-top: 1px dashed rgba(255, 236, 205, 0.16);
 }
 .embers__label {
@@ -269,8 +270,8 @@ html, body {
   font-weight: 700;
 }
 .ember {
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   transform: rotate(45deg);
   border-radius: 3px;
   border: 1px solid rgba(255, 180, 92, 0.55);
@@ -314,17 +315,17 @@ html, body {
 .hotbar-wrap {
   position: absolute;
   left: 50%;
-  bottom: 26px;
+  bottom: 20px;
   transform: translateX(-50%);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 9px;
+  gap: 10px;
 }
 .hotbar {
   display: flex;
-  gap: 6px;
-  padding: 7px;
+  gap: 7px;
+  padding: 8px;
   border-radius: 13px;
   background: var(--ink-soft);
   border: 1px solid var(--line);
@@ -334,8 +335,8 @@ html, body {
 }
 .slot {
   position: relative;
-  width: 62px;
-  height: 62px;
+  width: 68px;
+  height: 68px;
   border-radius: 9px;
   border: 1px solid rgba(255, 236, 205, 0.16);
   background: rgba(3, 10, 15, 0.55);
@@ -345,23 +346,23 @@ html, body {
   transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease;
 }
 .slot canvas {
-  width: 40px;
-  height: 40px;
+  width: 46px;
+  height: 46px;
   image-rendering: pixelated;
 }
 .slot__key {
   position: absolute;
-  top: 3px;
-  left: 5px;
-  font-size: 9.5px;
+  top: 4px;
+  left: 6px;
+  font-size: 10.5px;
   font-weight: 700;
   color: rgba(255, 236, 205, 0.5);
 }
 .slot__count {
   position: absolute;
-  right: 5px;
-  bottom: 2px;
-  font-size: 13px;
+  right: 6px;
+  bottom: 3px;
+  font-size: 15px;
   font-weight: 800;
   color: var(--cream);
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
@@ -383,7 +384,7 @@ html, body {
 }
 
 .hotbar__label {
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.2em;
   text-transform: uppercase;
   color: rgba(255, 236, 205, 0.62);
@@ -394,15 +395,20 @@ html, body {
 /* The always-on controls hint, and the one-at-a-time onboarding nudge above the hotbar. */
 .hint {
   position: absolute;
-  left: 22px;
-  bottom: 24px;
-  max-width: 330px;
-  font-size: 13.5px;
-  line-height: 1.6;
+  left: 20px;
+  bottom: 20px;
+  max-width: 338px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+  line-height: 1.5;
   color: rgba(255, 236, 205, 0.82);
-  padding: 12px 14px;
+  padding: 11px 14px;
   transition: opacity 0.8s ease;
 }
+/* Each row is one short command, kept on a single line so the hint never wraps mid-phrase. */
+.hint__row { white-space: nowrap; }
 .hint b { color: var(--cream); }
 .hint kbd, .controls kbd, .prompt kbd {
   display: inline-block;
@@ -423,7 +429,7 @@ html, body {
 .prompt {
   position: absolute;
   left: 50%;
-  bottom: 132px;
+  bottom: 142px;
   transform: translateX(-50%);
   padding: 9px 18px;
   border-radius: 999px;
@@ -443,8 +449,8 @@ html, body {
 
 .toasts {
   position: absolute;
-  right: 22px;
-  bottom: 118px;
+  right: 20px;
+  bottom: 356px;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -469,10 +475,10 @@ html, body {
 /* The held tool, drawn from the same procedural tiles as the world. */
 .held {
   position: absolute;
-  right: 16px;
-  bottom: 18px;
-  width: 190px;
-  height: 190px;
+  right: 10px;
+  bottom: 8px;
+  width: 330px;
+  height: 330px;
   pointer-events: none;
   filter: drop-shadow(0 14px 18px rgba(0, 0, 0, 0.45));
   transform-origin: 70% 90%;
@@ -505,16 +511,20 @@ html, body {
 /* Scoreboard strip under the goal card. */
 .stats {
   position: absolute;
-  top: 186px;
-  right: 22px;
-  width: 252px;
-  font-size: 11px;
+  top: 208px;
+  right: 20px;
+  width: 292px;
+  font-size: 12.5px;
   color: rgba(255, 236, 205, 0.72);
   text-align: right;
   padding: 11px 14px;
 }
-.stats div { display: flex; justify-content: space-between; gap: 10px; padding: 2px 0; }
+.stats div { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; }
 .stats b { color: var(--cream); font-variant-numeric: tabular-nums; }
+/* Gold is the underground's score: it keeps the ember amber so the two warm numbers rhyme. */
+.stats .gold b { color: var(--amber); }
+.stats .gold.has b { text-shadow: 0 0 14px rgba(255, 180, 92, 0.55); }
+.toast.gold { border-left-color: #ffcf5a; }
 
 /* Full-screen states: the title poster, pause, and the win / lose cards. They sit over the live
    render so the world is always visible behind the interface. */
@@ -742,9 +752,10 @@ html, body {
 @media (max-width: 900px) {
   .hud__left { width: 280px; }
   .hud__right, .stats { width: 200px; }
-  .held { width: 140px; height: 140px; }
+  .held { width: 240px; height: 240px; }
   /* The controls stay on screen at small sizes; only their footprint shrinks. */
   .hint { left: 14px; bottom: 14px; max-width: 250px; padding: 9px 11px; font-size: 11.5px; }
+  .hint__row { white-space: normal; }
   .slot { width: 48px; height: 48px; }
   .slot canvas { width: 30px; height: 30px; }
   .controls { grid-template-columns: 1fr; gap: 4px 12px; }

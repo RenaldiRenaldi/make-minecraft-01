@@ -3,8 +3,8 @@
 // the haze. It also owns the keep's integrity — the share of the home and middle isles' top-layer
 // blocks that still exist — and the voxel raycast the player's pickaxe and hammer use.
 
-import { BLOCKS, CHUNK, ID, ISLES, WORLD } from './config.js';
-import { fbm2, makeRng, valueNoise } from './random.js';
+import { BLOCKS, CHUNK, ID, ISLES, MINE, WORLD } from './config.js';
+import { fbm2, forkRng, makeRng, valueNoise } from './random.js';
 
 export const keyOf = (x, y, z) => `${x},${y},${z}`;
 
@@ -23,6 +23,8 @@ export class World {
     this.isles = [];
     this.crustCells = [];
     this.placedSites = new Map();
+    this.torches = [];
+    this.mine = null;
     this.standingCache = null;
     this.rng = makeRng(seed);
     this.noise = valueNoise(seed ^ 0x9e3779b9);
@@ -87,11 +89,165 @@ export class World {
 
   generate() {
     for (const isle of Object.values(ISLES)) this.carveIsle(isle);
-    this.plantTree(ISLES.home.x + 2, ISLES.home.top + 1, ISLES.home.z - 3);
+    this.buildHouse(ISLES.home);
+    this.plantTree(ISLES.home.x + 5, ISLES.home.top + 1, ISLES.home.z - 1);
     this.scatterEmbers(ISLES.middle);
     this.buildBeacon(ISLES.beacon);
+    this.buildLavaSea();
     this.scatterIslets();
+    this.generateMine();
     this.collectCrust();
+  }
+
+  /**
+   * The gold workings: a torch-lit tunnel cut through the rock under the home keep, with a stair
+   * down from the turf. Ore sits in the walls, floor and roof, and the rock around the tunnel is
+   * sealed, so the workings read as underground instead of as a hole punched through the island.
+   */
+  generateMine() {
+    const home = this.isles.find((isle) => isle.kind === 'home') ?? ISLES.home;
+    const floor = MINE.floor;
+    const roof = floor + MINE.height;
+    const cx = Math.round(home.x);
+    const cz = Math.round(home.z);
+    const x0 = cx - MINE.west;
+    const x1 = cx + MINE.east - 1;
+    const z0 = cz - MINE.halfWidth;
+    const z1 = cz + MINE.halfWidth;
+    const carved = new Set();
+    const dig = (x, y, z) => {
+      if (!this.inside(x, y, z)) return;
+      this.raw(x, y, z, ID.AIR);
+      carved.add(keyOf(x, y, z));
+    };
+
+    for (let x = x0; x <= x1; x += 1) {
+      for (let z = z0; z <= z1; z += 1) {
+        for (let y = floor; y < roof; y += 1) dig(x, y, z);
+        // The floor is bedrock: a tunnel is no good if the void is under the boards.
+        if (!this.isSolid(x, floor - 1, z)) this.raw(x, floor - 1, z, ID.STONE);
+      }
+    }
+
+    // A stair from the turf down to the tunnel, so the workings can be walked into and out of.
+    const stairX0 = cx + 1;
+    const stairX1 = cx + 3;
+    for (let step = 0; step < MINE.steps; step += 1) {
+      const z = z1 + MINE.steps - step;
+      const y = floor + MINE.steps - 1 - step;
+      for (let x = stairX0; x <= stairX1; x += 1) {
+        for (let dy = 0; dy < MINE.height; dy += 1) dig(x, y + dy, z);
+        if (!this.isSolid(x, y - 1, z)) this.raw(x, y - 1, z, ID.STONE);
+      }
+    }
+
+    this.sealMine(carved, home);
+
+    // Ore in the seam rock, in clusters: a single glowing block reads as a stray, a seam reads
+    // as a reason to swing the pickaxe.
+    const rng = forkRng(this.seed, 'gold-mine');
+    const shell = [];
+    // The stair climbs through the far wall of the tunnel, so a few of these shell cells are open
+    // air: ore must never be dropped into a doorway the player has to walk through.
+    const addShell = (x, y, z) => {
+      if (carved.has(keyOf(x, y, z))) return;
+      shell.push([x, y, z]);
+    };
+    for (let x = x0; x <= x1; x += 1) {
+      for (let y = floor; y < roof; y += 1) {
+        addShell(x, y, z0 - 1);
+        addShell(x, y, z1 + 1);
+      }
+      addShell(x, floor - 1, cz);
+      addShell(x, roof, cz);
+    }
+    for (let z = z0; z <= z1; z += 1) {
+      for (let y = floor; y < roof; y += 1) addShell(x1 + 1, y, z);
+    }
+    for (let i = 0; i < MINE.seams; i += 1) {
+      const [x, y, z] = shell[Math.floor(rng() * shell.length)];
+      this.raw(x, y, z, ID.GOLD);
+      if (rng() < 0.6) this.raw(x, y + (rng() < 0.5 ? 1 : -1), z, ID.GOLD);
+    }
+    // Dressed end wall: a tunnel should face rock, never the island's ragged rim, so any gap the
+    // seal left at the face is filled before the ore goes in.
+    for (let y = floor; y < roof; y += 1) {
+      for (let z = z0 - 1; z <= z1 + 1; z += 1) {
+        if (!this.isSolid(x1 + 1, y, z)) this.raw(x1 + 1, y, z, ID.STONE);
+      }
+    }
+
+    // One fat, guaranteed seam in the end wall: the first thing a torch shows the player.
+    for (const [y, z] of [[floor, cz], [floor + 1, cz], [floor + 1, cz - 1], [floor, cz + 1], [floor + 2, cz]]) {
+      this.raw(x1 + 1, y, z, ID.GOLD);
+    }
+
+    // Wall torches, alternating sides: the only warm light down here besides the fire.
+    this.torches = [];
+    let side = -1;
+    for (let x = x0 + 1; x <= x1; x += MINE.torchGap) {
+      // The tunnel air runs from z0 to z1 + 1, so a bracket sits 0.16 in from the wall face it
+      // hangs on rather than buried inside the rock.
+      this.torches.push({
+        x: x + 0.5,
+        y: floor + MINE.height - 1.45,
+        z: side < 0 ? z0 + 0.16 : z1 + 1 - 0.16,
+        side,
+      });
+      side = -side;
+    }
+
+    this.mine = { x0, x1, z0, z1, floor, roof, cz };
+  }
+
+  /** Wall the workings in stone, so only the stair mouth opens to the sky. */
+  sealMine(carved, home) {
+    for (const key of carved) {
+      const [x, y, z] = key.split(',').map(Number);
+      for (let dx = -1; dx <= 1; dx += 1) {
+        for (let dy = -1; dy <= 1; dy += 1) {
+          for (let dz = -1; dz <= 1; dz += 1) {
+            const ny = y + dy;
+            if (ny >= home.top) continue;
+            if (carved.has(keyOf(x + dx, ny, z + dz))) continue;
+            const found = this.get(x + dx, ny, z + dz);
+            if (found === ID.AIR) this.raw(x + dx, ny, z + dz, ID.STONE);
+            // The shell is slate, not turf: left as found, the island's moss and grass bands show
+            // through as bright green patches in a torch-lit tunnel and the place changes climate.
+            else if (found === ID.MOSS || found === ID.GRASS || found === ID.DIRT) {
+              this.raw(x + dx, ny, z + dz, ID.STONE);
+            }
+          }
+        }
+      }
+    }
+  }
+
+  /**
+   * True when the camera is under rock rather than under sky. A canopy is not a roof: leaves and
+   * bark stop the count, so standing under the tree stays outdoors and stays bright.
+   */
+  undergroundAt(pos) {
+    const x = Math.floor(pos[0]);
+    const y = Math.floor(pos[1]);
+    const z = Math.floor(pos[2]);
+    let cover = 0;
+    for (let dy = 2; dy <= 7; dy += 1) {
+      const id = this.get(x, y + dy, z);
+      const def = BLOCKS[id];
+      if (!def || !def.solid) break;
+      if (id === ID.LEAF || id === ID.BARK) break;
+      cover += 1;
+    }
+    return cover >= 3;
+  }
+
+  /** The wall torches nearest a point, for the renderer's four warm lights. */
+  torchesNear(pos, max = 3) {
+    return this.torches
+      .map((torch) => ({ ...torch, dist: Math.hypot(torch.x - pos[0], torch.y - pos[1], torch.z - pos[2]) }))
+      .sort((a, b) => a.dist - b.dist)
+      .slice(0, max);
   }
 
   /** A ragged, two-octave outline so no island reads as a circle from above. */
@@ -136,6 +292,73 @@ export class World {
       }
     }
     this.isles.push(isle);
+  }
+
+  /**
+   * The little keep-house: pale stone walls with basalt corner posts, a plank roof, an open door
+   * and amber windows that glow like embers. It is built from the same voxels as the island, so it
+   * gets the same light, fog and shadows — and it stands on its own patch of bedrock, which is why
+   * that patch never appears in the crumble queue.
+   */
+  buildHouse(isle) {
+    const cx = Math.round(isle.x) + 1;
+    const cz = Math.round(isle.z) + 4;
+    const x0 = cx - 1;
+    const x1 = cx + 2;
+    const z0 = cz - 1;
+    const z1 = cz + 2;
+    this.house = { x0, x1, z0, z1 };
+    const base = isle.top + 1;
+
+    for (let x = x0; x <= x1; x += 1) {
+      for (let z = z0; z <= z1; z += 1) {
+        // Any cell the ragged outline left empty gets a stone footing, so the house never floats.
+        if (!this.isSolid(x, isle.top, z)) this.raw(x, isle.top, z, ID.STONE);
+        const edge = x === x0 || x === x1 || z === z0 || z === z1;
+        if (!edge) continue;
+        const corner = (x === x0 || x === x1) && (z === z0 || z === z1);
+        for (let dy = 0; dy < 3; dy += 1) {
+          const y = base + dy;
+          if (corner) this.raw(x, y, z, ID.BASALT);
+          else if (dy === 2) this.raw(x, y, z, ID.PLANK);
+          else this.raw(x, y, z, ID.PALE);
+        }
+      }
+    }
+
+    // Door on the south wall (it faces whoever walks up the keep), two ember-lit windows flanking.
+    this.raw(cx, base, z0, ID.AIR);
+    this.raw(cx, base + 1, z0, ID.AIR);
+    this.raw(cx + 1, base + 1, z0, ID.WINDOW);
+    for (const z of [z0 + 1, z0 + 2]) {
+      this.raw(x0, base + 1, z, ID.WINDOW);
+      this.raw(x1, base + 1, z, ID.WINDOW);
+    }
+    this.raw(cx, base + 1, z1, ID.WINDOW);
+
+    // A stepped plank roof with one block of eaves, plus a basalt chimney at the back corner.
+    for (let x = x0 - 1; x <= x1 + 1; x += 1) {
+      for (let z = z0 - 1; z <= z1 + 1; z += 1) this.raw(x, base + 3, z, ID.PLANK);
+    }
+    for (let x = x0; x <= x1; x += 1) {
+      for (let z = z0; z <= z1; z += 1) this.raw(x, base + 4, z, ID.PLANK);
+    }
+    for (let x = x0; x <= x1; x += 1) {
+      for (let z = cz; z <= cz + 1; z += 1) this.raw(x, base + 4, z, ID.BASALT);
+    }
+    for (let dy = 3; dy <= 4; dy += 1) this.raw(x1, base + dy, z1 + 1, ID.BASALT);
+
+    // Two plank flagstones at the door, so the way in reads from across the island.
+    for (const x of [cx - 1, cx]) {
+      if (this.get(x, isle.top, z0 - 1) !== ID.AIR) this.raw(x, isle.top, z0 - 1, ID.PLANK);
+    }
+  }
+
+  /** The house's footing is bedrock, not turf: it is never part of the integrity count. */
+  inHouse(x, z) {
+    return Boolean(this.house)
+      && x >= this.house.x0 && x <= this.house.x1
+      && z >= this.house.z0 && z <= this.house.z1;
   }
 
   plantTree(x, y, z) {
@@ -200,6 +423,24 @@ export class World {
     isle.beaconBase = { x: cx, y: isle.top + 1, z: cz };
   }
 
+  /**
+   * A slow sea of lava six blocks under the crossing to the beacon. It fills only the empty sky,
+   * so the islands hang over it, and the bridge is the only way across.
+   */
+  buildLavaSea() {
+    const cx = 49.5;
+    const cz = 45.5;
+    const r = 7.4;
+    for (let y = 22; y >= 21; y -= 1) {
+      for (let x = Math.floor(cx - r); x <= Math.ceil(cx + r); x += 1) {
+        for (let z = Math.floor(cz - r); z <= Math.ceil(cz + r); z += 1) {
+          if (Math.hypot(x - cx, z - cz) > r) continue;
+          if (this.get(x, y, z) === ID.AIR) this.raw(x, y, z, ID.LAVA);
+        }
+      }
+    }
+  }
+
   scatterIslets() {
     const rng = makeRng(this.seed ^ 0x51ed2701);
     const spots = [
@@ -210,10 +451,12 @@ export class World {
       const cx = Math.round(ISLES.home.x + dx);
       const cz = Math.round(ISLES.home.z + dz);
       if (cx < 4 || cz < 4 || cx > this.sx - 5 || cz > this.sz - 5) continue;
+      // One radius per islet, not one per cell: a decorative islet should be a small coherent
+      // disc in the haze, not a speckled cloud of single blocks.
+      const rad = r * (0.82 + rng() * 0.26);
       for (let x = Math.floor(cx - r - 1); x <= Math.ceil(cx + r + 1); x += 1) {
         for (let z = Math.floor(cz - r - 1); z <= Math.ceil(cz + r + 1); z += 1) {
           const d = Math.hypot(x - cx, z - cz);
-          const rad = r * (0.8 + rng() * 0.3);
           if (d > rad) continue;
           const depth = 1 + Math.round(Math.pow(1 - d / rad, 0.8) * (3 + rng() * 4));
           this.raw(x, y, z, rng() < 0.35 ? ID.MOSS : ID.GRASS);
@@ -235,6 +478,7 @@ export class World {
         for (let z = Math.floor(isle.z - r); z <= Math.ceil(isle.z + r); z += 1) {
           const id = this.get(x, isle.top, z);
           if (id === ID.AIR || isTreeBlock(id) || id === ID.EMBER || id === ID.BEACON) continue;
+          if (isle.kind === 'home' && this.inHouse(x, z)) continue;
           const k = keyOf(x, isle.top, z);
           if (keys.has(k)) continue;
           keys.add(k);

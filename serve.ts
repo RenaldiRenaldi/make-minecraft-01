@@ -76,7 +76,16 @@ createServer((request, response) => {
     response.end();
     return;
   }
-  createReadStream(file).pipe(response);
+  const stream = createReadStream(file);
+  // A file removed between stat and read should end the response, not hang the browser.
+  stream.on('error', () => response.destroy());
+  stream.pipe(response);
 }).listen(port, '127.0.0.1', () => {
   console.log(`game/ is on http://localhost:${port}`);
+}).on('error', (error: Error & { code?: string }) => {
+  // A second server on a busy port would otherwise die with an unhandled event and no explanation.
+  console.error(error.code === 'EADDRINUSE'
+    ? `port ${port} is already taken — stop that server, or run: node serve.ts --port ${port + 1}`
+    : `serve.ts could not start: ${error.message}`);
+  process.exitCode = 1;
 });

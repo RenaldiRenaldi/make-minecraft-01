@@ -157,7 +157,7 @@ async function main() {
     }
     await sleep(250);
     const { data } = await send('Page.captureScreenshot', {
-      format: 'jpeg', quality: 90, fromSurface: true, captureBeyondViewport: false,
+      format: 'jpeg', quality: shot.quality ?? 90, fromSurface: true, captureBeyondViewport: false,
     });
     const file = new URL(`../screenshots/${shot.name}`, import.meta.url);
     const bytes = Buffer.from(data, 'base64');

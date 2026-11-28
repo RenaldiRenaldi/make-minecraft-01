@@ -120,7 +120,39 @@ export function invert(out, a) {
   return out;
 }
 
+/**
+ * The right and up axes of a camera-facing quad for a look direction. The cloud field used to read
+ * these straight off the view matrix, which quietly tied the billboards to the camera's layout;
+ * deriving them from the direction keeps the maths in one place and the quads square to the view.
+ */
+export function billboardBasis(right, up, dir) {
+  // right = normalize(worldUp x dir), up = dir x right
+  const rx = dir[2];
+  const rz = -dir[0];
+  const rlen = Math.hypot(rx, rz);
+  const scale = rlen < 1e-5 ? 0 : 1 / rlen;
+  right[0] = rlen < 1e-5 ? 1 : rx * scale;
+  right[1] = 0;
+  right[2] = rlen < 1e-5 ? 0 : rz * scale;
+
+  const ux = dir[1] * right[2] - dir[2] * right[1];
+  const uy = dir[2] * right[0] - dir[0] * right[2];
+  const uz = dir[0] * right[1] - dir[1] * right[0];
+  const ulen = Math.hypot(ux, uy, uz) || 1;
+  up[0] = ux / ulen;
+  up[1] = uy / ulen;
+  up[2] = uz / ulen;
+}
+
 export function modelMatrix(out, x, y, z, sx = 1, sy = 1, sz = 1, rx = 0, ry = 0, rz = 0) {
+  // Most models (highlight box, beam, cracks) are axis-aligned; skip six trig calls for them.
+  if (rx === 0 && ry === 0 && rz === 0) {
+    out[0] = sx; out[1] = 0; out[2] = 0; out[3] = 0;
+    out[4] = 0; out[5] = sy; out[6] = 0; out[7] = 0;
+    out[8] = 0; out[9] = 0; out[10] = sz; out[11] = 0;
+    out[12] = x; out[13] = y; out[14] = z; out[15] = 1;
+    return out;
+  }
   const cosX = Math.cos(rx), sinX = Math.sin(rx);
   const cosY = Math.cos(ry), sinY = Math.sin(ry);
   const cosZ = Math.cos(rz), sinZ = Math.sin(rz);

@@ -11,6 +11,17 @@ export function hashSeed(text) {
   return h >>> 0;
 }
 
+/**
+ * A ?seed= value: a positive integer keeps its number (so ?seed=7 is the screenshot keep), while
+ * any other text is hashed into a seed — ?seed=glasskeep is a shareable, stable world.
+ */
+export function parseSeed(value, fallback = 7) {
+  if (value === null || value === undefined || value === '') return fallback;
+  const numeric = Number(value);
+  if (Number.isFinite(numeric) && numeric > 0) return Math.floor(numeric);
+  return hashSeed(String(value).trim()) || fallback;
+}
+
 /** Mulberry32: a small, fast, seedable generator returning floats in [0, 1). */
 export function makeRng(seed) {
   let a = seed >>> 0;
@@ -26,6 +37,14 @@ export function makeRng(seed) {
   next.pick = (list) => (list.length ? list[Math.floor(next() * list.length) % list.length] : undefined);
   next.chance = (p) => next() < p;
   return next;
+}
+
+/**
+ * A named side stream: `forkRng(seed, 'mine')` is stable for a seed and a purpose, and drawing
+ * numbers from it never shifts the world's own sequence. One seed still rebuilds one keep.
+ */
+export function forkRng(seed, label) {
+  return makeRng((seed ^ hashSeed(label)) >>> 0);
 }
 
 /** Smooth 2D value noise built on a fixed hash, good enough for an island's ragged outline. */

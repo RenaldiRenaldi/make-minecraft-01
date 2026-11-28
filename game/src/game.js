@@ -10,7 +10,9 @@ import {
 import { World, keyOf, raycast } from './world.js';
 import { Player } from './player.js';
 import { Crumble } from './crumble.js';
-import { atmosphere } from './atmosphere.js';
+import { Pig } from './pig.js';
+import { Miner } from './miner.js';
+import { atmosphere, caveAtmosphere } from './atmosphere.js';
 
 const START_COUNTS = HOTBAR.map((id) => {
   if (id === ID.PLANK) return START.planks;
@@ -55,10 +57,15 @@ export class Game {
     this.world = new World(this.seed);
     this.player = new Player(this.world);
     this.crumble = new Crumble(this.world, this.seed);
+    this.pig = new Pig(this.world, this.seed);
+    // The mine's last shift, still burning at the seam. Scenery: nothing collides with him.
+    this.miner = new Miner(this.world);
     this.renderer.rebuildAll(this.world);
     this.counts = START_COUNTS.slice();
     this.slot = 0;
     this.embers = 0;
+    this.gold = 0;
+    this.underground = false;
     this.emberSites = this.world.middleEmbers.map((ember) => ({ ...ember, taken: false }));
     this.time = 0;
     this.peakIntegrity = this.world.integrity();
@@ -193,6 +200,7 @@ export class Game {
     }
 
     if (this.mode === 'title') {
+      this.pig.update(step);
       this.updateTitleCamera();
       return;
     }
@@ -219,6 +227,9 @@ export class Game {
     this.updateMining(step);
     this.updatePlacing(step);
     this.updateParticles(step);
+    this.pig.update(step, this.player.pos);
+    this.miner.update(step);
+    this.underground = this.world.undergroundAt(this.player.eye());
     this.shake = Math.max(0, this.shake - step * 2.4);
 
     if (!this.staging) {
@@ -374,6 +385,16 @@ export class Game {
       this.hud.banner(`Ember ${this.embers} of ${BEACON_EMBERS}`, false);
       this.hud.toast(this.embers >= BEACON_EMBERS ? 'All three embers charged — light the beacon' : 'Ember taken · find the next one', '');
       this.spawnDebris(hit.x, hit.y, hit.z, ID.EMBER, 10, true);
+      return;
+    }
+    if (hit.id === ID.GOLD) {
+      // Gold is a collectible, not a build block: it never enters the hotbar, it is counted.
+      this.world.set(hit.x, hit.y, hit.z, ID.AIR);
+      this.world.placedSites.delete(key);
+      this.gold += 1;
+      this.sfx.gold();
+      this.hud.toast('+1 Gold Ore', 'gold');
+      this.spawnDebris(hit.x, hit.y, hit.z, ID.GOLD, 9, false);
       return;
     }
     const def = BLOCKS[hit.id];
@@ -534,6 +555,8 @@ export class Game {
       beaconDistance: dist,
       embers: this.embers,
       maxEmbers: BEACON_EMBERS,
+      gold: this.gold,
+      underground: this.underground,
       slot: this.slot,
       counts: this.counts,
       time: this.time,
@@ -553,7 +576,9 @@ export class Game {
     let text = null;
     let go = false;
     const near = this.nearBeacon();
-    if (near && this.embers >= BEACON_EMBERS) {
+    if (this.underground) {
+      text = 'Gold in the rock — hold <kbd>LMB</kbd> to mine the seam';
+    } else if (near && this.embers >= BEACON_EMBERS) {
       text = 'Press <kbd>E</kbd> to light the beacon';
       go = true;
     } else if (this.embers >= BEACON_EMBERS) {
@@ -577,7 +602,6 @@ export class Game {
   }
   render() {
     const integrity = this.world.integrity();
-    const air = atmosphere(integrity);
     let eye;
     let dir;
     if (this.mode === 'title') {
@@ -600,6 +624,12 @@ export class Game {
     this.renderer.setCamera(eye, dir);
     this.renderer.flushDirty(this.world);
 
+    // Light is a place, not a mode: under rock the sun is gone, and the wall torches and the
+    // miner's fire carry the frame. The check is one column of blocks, so it costs nothing.
+    const cave = this.world.undergroundAt(eye);
+    const air = cave ? caveAtmosphere() : atmosphere(integrity);
+    const torches = cave ? this.world.torchesNear(eye) : [];
+
     const warnings = this.crumble.overlays();
     if (this.mining.progress > 0 && this.hit) {
       warnings.push({
@@ -609,6 +639,20 @@ export class Game {
     }
 
     const cubes = this.crumble.fallingCubes();
+    cubes.push(...this.pig.cubes());
+    const lights = [];
+    if (cave) {
+      for (const torch of torches) {
+        cubes.push({
+          x: torch.x, y: torch.y, z: torch.z, id: ID.TORCH,
+          scale: 1, sx: 0.21, sy: 0.52, sz: 0.21, rx: 0, ry: 0, rz: 0,
+        });
+        // A torch is warm white, not orange: gold ore has to stay gold under it.
+        lights.push({ x: torch.x, y: torch.y + 0.2, z: torch.z, range: 7.4, color: [1.0, 0.78, 0.5] });
+      }
+      cubes.push(...this.miner.cubes());
+      lights.push(this.miner.light());
+    }
     for (const p of this.particles) {
       cubes.push({
         x: p.x, y: p.y, z: p.z, id: p.id,
@@ -630,6 +674,8 @@ export class Game {
     this.renderer.draw(this.world, {
       time: this.titleTime,
       atmosphere: air,
+      cave,
+      lights: lights.slice(0, 4),
       cubes,
       warnings,
       highlight: this.mode === 'play' && this.hit ? this.hit : null,
@@ -704,6 +750,18 @@ export class Game {
   debugBlock(x, y, z, id) {
     this.world.set(x, y, z, id);
     this.world.placedSites.set(keyOf(x, y, z), this.crumble.clock);
+  }
+
+  /** Place the pig for a staged shot: same live entity, just standing where the frame needs it. */
+  setPig(x, z, yaw) {
+    this.pig.x = x;
+    this.pig.z = z;
+    this.pig.yaw = yaw;
+    this.pig.targetX = x;
+    this.pig.targetZ = z;
+    this.pig.speed = 0;
+    this.pig.timer = 2;
+    this.pig.phase = 0;
   }
 
   /** Refresh the HUD from the current staged state without advancing the run clock. */

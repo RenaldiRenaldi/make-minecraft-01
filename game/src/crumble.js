@@ -16,7 +16,7 @@ export class Crumble {
     this.rng = makeRng((seed ^ 0x2f6e2b1) >>> 0);
     this.enabled = true;
     this.clock = 0;
-    this.timer = 1.6;
+    this.timer = CRUMBLE.firstGap;
     this.gap = CRUMBLE.baseGap;
     this.warnings = new Map();
     this.front = [];
@@ -24,18 +24,20 @@ export class Crumble {
     this.chips = [];
     this.previewClock = 0;
     this.collapsed = 0;
+    this.bites = [];
   }
 
   reset(world) {
     this.world = world;
     this.clock = 0;
-    this.timer = 1.8;
+    this.timer = CRUMBLE.firstGap;
     this.gap = CRUMBLE.baseGap;
     this.warnings.clear();
     this.front = [];
     this.blocks = [];
     this.chips = [];
     this.collapsed = 0;
+    this.bites = [];
   }
 
   protectedSpawn(x, z) {
@@ -102,10 +104,14 @@ export class Crumble {
     this.spawnFalling(cell.x, cell.y, cell.z, id, -1.4, 1);
     this.collapsed += 1;
     this.front = this.front.filter((c) => keyOf(c.x, c.y, c.z) !== key);
-    // A bite should look like a bite: often the dirt under the crust goes too.
-    if (this.rng() < 0.65) {
+    // A bite should look like a bite: often the dirt under the crust goes too. But a long run of
+    // double bites can shred an edge faster than the eye can follow, so no more than three extra
+    // bites in any two seconds — a burst should read as one collapse, not as a landslide.
+    this.bites = this.bites.filter((t) => this.clock - t < 2);
+    if (this.rng() < 0.65 && this.bites.length < 3) {
       const below = this.world.get(cell.x, cell.y - 1, cell.z);
       if (below !== ID.AIR && below !== ID.EMBER && below !== ID.BEACON) {
+        this.bites.push(this.clock);
         this.world.set(cell.x, cell.y - 1, cell.z, ID.AIR);
         this.spawnFalling(cell.x, cell.y - 1, cell.z, below, -0.8, 0.9);
         for (let i = 0; i < 2; i += 1) {

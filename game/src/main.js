@@ -3,6 +3,7 @@
 // sets window.__shotReady when the frame is finished.
 
 import { createAtlas } from './textures.js';
+import { parseSeed } from './random.js';
 import { Renderer } from './renderer.js';
 import { Input } from './input.js';
 import { Hud } from './hud.js';
@@ -11,8 +12,8 @@ import { Game } from './game.js';
 import { stageShot } from './shots.js';
 
 const params = new URLSearchParams(location.search);
-const seedParam = Number(params.get('seed'));
-const seed = Number.isFinite(seedParam) && seedParam > 0 ? Math.floor(seedParam) : 7;
+// ?seed=7 picks the screenshot keep; ?seed=glasskeep hashes a shareable named world.
+const seed = parseSeed(params.get('seed'));
 const shot = params.get('shot');
 
 const canvas = document.getElementById('scene');
@@ -52,6 +53,13 @@ if (game) {
   const loop = (now) => {
     const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
     last = now;
+    // A hidden tab still gets animation frames. Skipping them stops a backgrounded keep from
+    // burning a GPU for a scene nobody is looking at — but never skip a staged capture, whose
+    // readiness handshake depends on frames actually running.
+    if (!shot && document.hidden) {
+      requestAnimationFrame(loop);
+      return;
+    }
     game.update(dt);
     game.render();
     frames += 1;

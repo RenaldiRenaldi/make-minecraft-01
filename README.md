@@ -23,6 +23,15 @@ There is no health. The **Island Integrity** percentage *is* your health.
 The goal is not to survive forever: mine the three **embers** on the middle isle, bridge across,
 and press **E** at the golden beacon. The beam is visible from everywhere; the clock is not.
 
+## Down the shaft: the gold workings
+
+A stair in the turf drops seven blocks into a torch-lit tunnel cut through the island's rock, and
+it is the one place the crumbling sky cannot reach. Gold seams sit in the walls, floor and roof;
+mining one pays in **Gold Ore**, counted in the HUD. Torch light is real here — the sun is gone, the
+fog closes in at twenty blocks, and four warm lights carry the frame — and at the far end a miner
+is still burning where the seam caught, flames climbing, embers lifting off him. The mine is
+scenery and a score, not a hiding place: the keep above keeps falling while you are down there.
+
 ## Controls
 
 | Action | Input |
@@ -39,14 +48,20 @@ and press **E** at the golden beacon. The beam is visible from everywhere; the c
 
 ```bash
 node serve.ts                 # http://localhost:8080
+node tools/capture.mjs        # re-render screenshots/ through headless Chromium (server running)
 mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 ```
+
+`?seed=7` is the screenshot keep; any other word (`?seed=glasskeep`) is hashed into its own stable
+keep, so a good run can be shared as a link. `?shot=start|mine|build|end` stages the four
+screenshots from live game state.
 
 Node 22.18+ is enough; there are no dependencies, no build step and no network requests. The game is
 plain ES modules plus hand-written WebGL in `game/`, with the interface in DOM/CSS.
 
 - `game/index.html`, `game/style.css` — shell, HUD, title / pause / win / lose cards
-- `game/src/` — world generation, chunk mesher, renderer, player, crumble clock, HUD, audio, game loop
+- `game/src/` — world generation (islands, house, mine), chunk mesher, renderer + point lights,
+  player, miner prop, crumble clock, HUD, audio, game loop
 - `main.ts` — hand-in: copies `game/` and `screenshots/` into the output and writes `dossier.json`
 - `serve.ts` — static server for local play
 - `screenshots/` — four real headless-Chromium renders staged through `?shot=`
@@ -55,7 +70,7 @@ plain ES modules plus hand-written WebGL in `game/`, with the interface in DOM/C
 
 ## Screens
 
-| First look | Mining the turf |
+| First look | The gold face, underground |
 | --- | --- |
 | ![start](screenshots/1-start.jpg) | ![mining](screenshots/2-play.jpg) |
 | **Bridging to the beacon** | **The beacon lit** |
@@ -65,12 +80,15 @@ plain ES modules plus hand-written WebGL in `game/`, with the interface in DOM/C
 
 - **Own palette and art.** Teal turf, amber loam, slate stone, all textures generated procedurally at
   load into a 32px atlas; no Minecraft names, textures or assets. Sound is synthesised WebAudio.
+- **Light is a place, not a mode.** The renderer's four point lights and a low ambient only switch
+  on when the camera is under rock, so the surface is lit by the sun shader and the tunnel by its
+  torches. One column of blocks decides it, so it costs nothing per frame.
 - **Crumble front.** Only top-layer crust of the home and middle isles can fall, never the beacon
   isle, embers or trees. The next few cells are previewed as a pulsing front, at most four warnings
   at a time, so the collapse is always readable.
 - **Bridges are real blocks.** A one-wide plank path is enough, but you start with 22 planks and the
   route needs most of them. Mine turf and slate to top up.
-- **Deterministic seeds.** `?seed=7` rebuilds the same keep. `?shot=start|play|build|end` stages the
+- **Deterministic seeds.** `?seed=7` rebuilds the same keep. `?shot=start|mine|build|end` stages the
   four screenshots from live game state and sets `window.__shotReady` for the capture tool.
 
 ## License

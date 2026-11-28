@@ -17,7 +17,13 @@ export class Sfx {
     }
     const Ctor = window.AudioContext || window.webkitAudioContext;
     if (!Ctor) return;
-    this.ctx = new Ctor();
+    try {
+      this.ctx = new Ctor();
+    } catch {
+      // Audio is a garnish: a browser that refuses a context still gets a playable game.
+      this.ctx = null;
+      return;
+    }
     this.master = this.ctx.createGain();
     this.master.gain.value = 0.22;
     // A gentle ceiling keeps a collapse plus a place plus three embers from clipping.
@@ -102,6 +108,13 @@ export class Sfx {
   ember() {
     this.tone(660, 0.22, 0.26, 0, 'sine');
     this.tone(990, 0.3, 0.18, 0, 'sine', 0.09);
+  }
+
+  /** Gold rings: a bright strike that is heavier and higher than the stone knock. */
+  gold() {
+    this.noise(0.1, 2100, 0.3, 'bandpass');
+    this.tone(880, 0.24, 0.2, 120, 'triangle');
+    this.tone(1320, 0.3, 0.13, 0, 'sine', 0.07);
   }
 
   warn() {

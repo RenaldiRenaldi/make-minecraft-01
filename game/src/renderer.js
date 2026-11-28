@@ -4,8 +4,11 @@
 // the cloud sprite are drawn in textures.js.
 
 import { BLOCKS, CHUNK, ID, TILE } from './config.js';
-import { invert, lookAt, mat4, modelMatrix, multiply, perspective } from './math3d.js';
-import { buildChunk, buildCube } from './mesher.js';
+import { billboardBasis, invert, lookAt, mat4, modelMatrix, multiply, perspective } from './math3d.js';
+import { FLOATS_PER_VERTEX, buildBlockCube, buildChunk, buildCube } from './mesher.js';
+
+/** Four torch lights is enough to light a tunnel and cheap enough for a software rasteriser. */
+const MAX_LIGHTS = 4;
 import { tileUv } from './textures.js';
 
 const VOXEL_VS = `
@@ -14,16 +17,22 @@ attribute vec2 aUV;
 attribute float aShade;
 attribute float aGlow;
 uniform mat4 uMVP;
+uniform mat4 uModel;
 uniform vec3 uCam;
 varying vec2 vUV;
 varying float vShade;
 varying float vGlow;
 varying float vDist;
+varying vec3 vWorld;
 void main() {
   vUV = aUV;
   vShade = aShade;
   vGlow = aGlow;
-  vDist = length(aPos - uCam);
+  // Chunks are modelled in world space, so uModel is the identity for them; prop cubes are built
+  // around the origin and moved by their model matrix, and the torch lights are measured in world
+  // space, so the transform has to happen here rather than in the light maths.
+  vWorld = (uModel * vec4(aPos, 1.0)).xyz;
+  vDist = length(vWorld - uCam);
   gl_Position = uMVP * vec4(aPos, 1.0);
 }`;
 
@@ -34,13 +43,26 @@ uniform vec3 uFogColor;
 uniform float uFogNear;
 uniform float uFogFar;
 uniform float uTime;
+// Ambient is 1.0 outdoors, where the sun does the work; under rock it drops to a fraction and the
+// torch lights below have to carry the frame. Four of them, squared falloff, no shadows.
+uniform float uAmbient;
+uniform vec3 uLightPos[4];
+uniform vec3 uLightColor[4];
+uniform float uLightRange[4];
 varying vec2 vUV;
 varying float vShade;
 varying float vGlow;
 varying float vDist;
+varying vec3 vWorld;
 void main() {
   vec4 tex = texture2D(uTex, vUV);
-  vec3 col = tex.rgb * vShade;
+  vec3 col = tex.rgb * vShade * uAmbient;
+  for (int i = 0; i < 4; i++) {
+    // An unused light has range 0, which the max() below turns into no contribution at all.
+    float reach = max(uLightRange[i], 0.0001);
+    float att = max(0.0, 1.0 - distance(vWorld, uLightPos[i]) / reach);
+    col += tex.rgb * vShade * uLightColor[i] * (att * att);
+  }
   if (vGlow > 0.5) {
     float pulse = 0.62 + 0.38 * sin(uTime * 3.2);
     col += tex.rgb * 0.7 + tex.rgb * pulse * 0.35;
@@ -68,6 +90,7 @@ uniform vec3 uZenith;
 uniform vec3 uHorizon;
 uniform vec3 uNadir;
 uniform float uSunGlow;
+uniform float uDim;
 varying vec2 vNdc;
 void main() {
   vec4 p = uInvVP * vec4(vNdc, 1.0, 1.0);
@@ -82,7 +105,7 @@ void main() {
   float sun = max(dot(dir, uSunDir), 0.0);
   col += vec3(1.0, 0.62, 0.3) * pow(sun, 10.0) * 0.5 * uSunGlow;
   col += vec3(1.0, 0.93, 0.8) * pow(sun, 240.0) * 1.3 * uSunGlow;
-  gl_FragColor = vec4(col, 1.0);
+  gl_FragColor = vec4(col * uDim, 1.0);
 }`;
 
 const OVERLAY_VS = `
@@ -230,6 +253,7 @@ export class Renderer {
     this.cubes = new Map();
 
     this.chunks = new Map();
+    this.ident = mat4();
     this.view = mat4();
     this.proj = mat4();
     this.vp = mat4();
@@ -242,6 +266,10 @@ export class Renderer {
     this.time = 0;
     this.fog = [0.93, 0.76, 0.60];
     this.sun = this.normalize([0.34, 0.2, -0.92]);
+    // Reused every frame: uploading light arrays should not allocate.
+    this.lightPos = new Float32Array(MAX_LIGHTS * 3);
+    this.lightColor = new Float32Array(MAX_LIGHTS * 3);
+    this.lightRange = new Float32Array(MAX_LIGHTS);
 
     gl.enable(gl.DEPTH_TEST);
     gl.enable(gl.CULL_FACE);
@@ -365,7 +393,9 @@ export class Renderer {
     if (this.cubes.has(id)) return this.cubes.get(id);
     const def = BLOCKS[id];
     if (!def) return null;
-    const mesh = buildCube(def.side, def.glow);
+    // Props follow the world's own rule — top, side and bottom tiles — so a torch or a gold
+    // shard reads as the block it belongs to, not as one stretched face.
+    const mesh = buildBlockCube(def);
     const uploaded = this.uploadMesh(mesh);
     this.cubes.set(id, uploaded);
     return uploaded;
@@ -383,8 +413,12 @@ export class Renderer {
   draw(world, scene) {
     const gl = this.gl;
     this.time = scene.time || 0;
+    const cave = Boolean(scene.cave);
+    const lights = scene.lights || [];
     gl.depthMask(true);
-    gl.clearColor(0.9, 0.72, 0.55, 1);
+    // Under rock the frame is cleared to nearly black, so a gap in the tunnel walls never shows a
+    // sunny sky through what should be solid stone.
+    gl.clearColor(cave ? 0.03 : 0.9, cave ? 0.024 : 0.72, cave ? 0.021 : 0.55, 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
     // Sky: one full-screen triangle pair, depth test off.
@@ -398,6 +432,7 @@ export class Renderer {
     gl.uniform3fv(this.uniform(this.sky, 'uHorizon'), sky.horizon || [0.97, 0.72, 0.52]);
     gl.uniform3fv(this.uniform(this.sky, 'uNadir'), sky.nadir || [0.065, 0.045, 0.10]);
     gl.uniform1f(this.uniform(this.sky, 'uSunGlow'), sky.sunGlow ?? 1);
+    gl.uniform1f(this.uniform(this.sky, 'uDim'), cave ? 0.055 : 1);
     this.fog = sky.fog || [0.93, 0.76, 0.60];
     const skyPos = gl.getAttribLocation(this.sky, 'aPos');
     gl.bindBuffer(gl.ARRAY_BUFFER, this.skyQuad);
@@ -414,14 +449,39 @@ export class Renderer {
     gl.uniformMatrix4fv(this.uniform(this.voxel, 'uMVP'), false, this.vp);
     gl.uniform3fv(this.uniform(this.voxel, 'uCam'), this.cam);
     gl.uniform3fv(this.uniform(this.voxel, 'uFogColor'), this.fog);
-    gl.uniform1f(this.uniform(this.voxel, 'uFogNear'), 46);
-    gl.uniform1f(this.uniform(this.voxel, 'uFogFar'), 165);
+    // A tunnel is only twenty blocks long: the fog has to close in or the dark end looks like sky.
+    gl.uniform1f(this.uniform(this.voxel, 'uFogNear'), cave ? 4 : 46);
+    gl.uniform1f(this.uniform(this.voxel, 'uFogFar'), cave ? 19 : 165);
     gl.uniform1f(this.uniform(this.voxel, 'uTime'), this.time);
+    gl.uniform1f(this.uniform(this.voxel, 'uAmbient'), cave ? 0.2 : 1);
+    for (let i = 0; i < MAX_LIGHTS; i += 1) {
+      const light = lights[i];
+      const at = i * 3;
+      if (light) {
+        const flicker = 0.94 + Math.sin(this.time * 7.7 + i * 1.7) * 0.06;
+        this.lightPos[at] = light.x;
+        this.lightPos[at + 1] = light.y;
+        this.lightPos[at + 2] = light.z;
+        this.lightColor[at] = light.color[0] * flicker;
+        this.lightColor[at + 1] = light.color[1] * flicker;
+        this.lightColor[at + 2] = light.color[2] * flicker;
+        this.lightRange[i] = light.range;
+      } else {
+        this.lightRange[i] = 0;
+        this.lightColor[at] = 0;
+        this.lightColor[at + 1] = 0;
+        this.lightColor[at + 2] = 0;
+      }
+    }
+    gl.uniform3fv(this.uniform(this.voxel, 'uLightPos[0]'), this.lightPos);
+    gl.uniform3fv(this.uniform(this.voxel, 'uLightColor[0]'), this.lightColor);
+    gl.uniform1fv(this.uniform(this.voxel, 'uLightRange[0]'), this.lightRange);
+    gl.uniformMatrix4fv(this.uniform(this.voxel, 'uModel'), false, this.ident);
     const aPos = gl.getAttribLocation(this.voxel, 'aPos');
     const aUv = gl.getAttribLocation(this.voxel, 'aUV');
     const aShade = gl.getAttribLocation(this.voxel, 'aShade');
     const aGlow = gl.getAttribLocation(this.voxel, 'aGlow');
-    const stride = 28;
+    const stride = FLOATS_PER_VERTEX * 4;
     for (const chunk of this.chunks.values()) {
       gl.bindBuffer(gl.ARRAY_BUFFER, chunk.vbo);
       gl.enableVertexAttribArray(aPos);
@@ -440,9 +500,14 @@ export class Renderer {
       for (const cube of scene.cubes) {
         const mesh = this.cubeFor(cube.id);
         if (!mesh) continue;
-        modelMatrix(this.model, cube.x, cube.y, cube.z, cube.scale, cube.scale, cube.scale, cube.rx, cube.ry, cube.rz);
+        // Falling blocks are uniform; the pig's body and legs are boxes with their own proportions.
+        const sx = cube.sx ?? cube.scale;
+        const sy = cube.sy ?? cube.scale;
+        const sz = cube.sz ?? cube.scale;
+        modelMatrix(this.model, cube.x, cube.y, cube.z, sx, sy, sz, cube.rx, cube.ry, cube.rz);
         multiply(this.mvp, this.vp, this.model);
         gl.uniformMatrix4fv(this.uniform(this.voxel, 'uMVP'), false, this.mvp);
+        gl.uniformMatrix4fv(this.uniform(this.voxel, 'uModel'), false, this.model);
         gl.bindBuffer(gl.ARRAY_BUFFER, mesh.vbo);
         gl.enableVertexAttribArray(aPos);
         gl.vertexAttribPointer(aPos, 3, gl.FLOAT, false, stride, 0);
@@ -455,6 +520,7 @@ export class Renderer {
         gl.drawArrays(gl.TRIANGLES, 0, mesh.count);
       }
       gl.uniformMatrix4fv(this.uniform(this.voxel, 'uMVP'), false, this.vp);
+      gl.uniformMatrix4fv(this.uniform(this.voxel, 'uModel'), false, this.ident);
     }
 
     // The block under the crosshair.
@@ -535,8 +601,10 @@ export class Renderer {
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, this.cloudTex);
       gl.uniform3f(this.uniform(this.sprite, 'uTint'), 1.0, 0.94, 0.86);
-      const right = [this.view[0], this.view[4], this.view[8]];
-      const up = [this.view[1], this.view[5], this.view[9]];
+      // One camera-facing basis for the whole cloud field, from the look direction.
+      const right = this.cloudRight || (this.cloudRight = [0, 0, 0]);
+      const up = this.cloudUp || (this.cloudUp = [0, 0, 0]);
+      billboardBasis(right, up, this.dir);
       const sorted = scene.clouds
         .map((c) => ({ ...c, d: (c.x - this.cam[0]) ** 2 + (c.y - this.cam[1]) ** 2 + (c.z - this.cam[2]) ** 2 }))
         .sort((a, b) => b.d - a.d);

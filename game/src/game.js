@@ -234,6 +234,9 @@ export class Game {
 
     if (!this.staging) {
       this.crumble.update(step, this.player.pos, {
+        // Handing the crumble the view direction lets it mark the rim the player is facing, so a
+        // collapse is normally one they can see coming rather than one behind their back.
+        look: this.player.lookDir(),
         onWarn: () => this.sfx.warn(),
         onCollapse: () => {
           this.collapses += 1;

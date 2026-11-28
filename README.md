@@ -8,7 +8,7 @@ A first-person voxel survival build for the **Make Minecraft (with a twist!)** b
 [make.fun](https://make.fun/bounty/make-minecraft-01). One floating keep, three embers, one golden
 beacon, and an island that will not stop falling apart.
 
-![The keep under a failing sky](screenshots/1-start.jpg)
+![The burning miner at the gold face](screenshots/1-mine.jpg)
 
 ## The twist: the island is the health bar
 
@@ -53,8 +53,8 @@ mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 ```
 
 `?seed=7` is the screenshot keep; any other word (`?seed=glasskeep`) is hashed into its own stable
-keep, so a good run can be shared as a link. `?shot=start|mine|build|end` stages the four
-screenshots from live game state.
+keep, so a good run can be shared as a link. `?shot=mine|build|start|end` stages the four
+screenshots from live game state, in the order `shots.json` takes them.
 
 Node 22.18+ is enough; there are no dependencies, no build step and no network requests. The game is
 plain ES modules plus hand-written WebGL in `game/`, with the interface in DOM/CSS.
@@ -70,11 +70,11 @@ plain ES modules plus hand-written WebGL in `game/`, with the interface in DOM/C
 
 ## Screens
 
-| First look | The gold face, underground |
+| The gold face, underground | Bridging to the beacon |
 | --- | --- |
-| ![start](screenshots/1-start.jpg) | ![mining](screenshots/2-play.jpg) |
-| **Bridging to the beacon** | **The beacon lit** |
-| ![bridge](screenshots/3-build.jpg) | ![win](screenshots/4-end.jpg) |
+| ![mining](screenshots/1-mine.jpg) | ![bridge](screenshots/2-build.jpg) |
+| **First look at the keep** | **The beacon lit** |
+| ![start](screenshots/3-start.jpg) | ![win](screenshots/4-end.jpg) |
 
 ## Design notes
 
@@ -88,7 +88,7 @@ plain ES modules plus hand-written WebGL in `game/`, with the interface in DOM/C
   at a time, so the collapse is always readable.
 - **Bridges are real blocks.** A one-wide plank path is enough, but you start with 22 planks and the
   route needs most of them. Mine turf and slate to top up.
-- **Deterministic seeds.** `?seed=7` rebuilds the same keep. `?shot=start|mine|build|end` stages the
+- **Deterministic seeds.** `?seed=7` rebuilds the same keep. `?shot=mine|build|start|end` stages the
   four screenshots from live game state and sets `window.__shotReady` for the capture tool.
 
 ## License

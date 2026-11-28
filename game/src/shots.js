@@ -1,6 +1,7 @@
 // Screenshot staging. Each entry poses the live run — real player, real HUD, real crumble warnings,
-// real falling blocks — then freezes the clock so the capture is stable. `?shot=start` is the hero
-// action frame, `mine` the underground gold face, `build` the bridge to the beacon, `end` the win card.
+// real falling blocks — then freezes the clock so the capture is stable. `?shot=mine` is the hero
+// action frame (the underground gold face), `build` the bridge to the beacon, `start` the island
+// first look, `end` the win card.
 
 import { ID, ISLES } from './config.js';
 import { keyOf } from './world.js';
@@ -46,6 +47,81 @@ function route() {
 }
 
 const stages = {
+  mine(game) {
+    // Underground, at the gold face: torch light on the rock, the pickaxe buried in a seam, and the
+    // mine's last shift still burning where the ore is richest.
+    const seam = { x: 34, y: 20, z: 30 };
+    // Close to the fire but still within reach of the seam: the burning man is the frame, and the
+    // gold he was working has to stay past him, not under his feet.
+    const px = 29.6;
+    const pz = 30.5;
+    game.teleport(px, pz, 0, 0, game.world.mine.floor);
+    // The island above still crumbles — the HUD keeps telling that story while the camera is below.
+    game.shock(72, 6, [{ x: px, z: pz, r: 3 }]);
+    game.embers = 2;
+    game.gold = 6;
+    game.slot = 2;
+    game.counts[2] = 14;
+    game.time = 44;
+    game.crumble.collapsed = 9;
+    game.crumble.front = [];
+    game.crumble.warnings.clear();
+
+    // Square on to the seam, then the pickaxe is put into the middle of it.
+    aim(game.player, [seam.x + 0.5, seam.y + 0.5, seam.z + 0.5]);
+    game.hit = { x: seam.x, y: seam.y, z: seam.z, id: ID.GOLD, normal: [-1, 0, 0] };
+    game.mining = { key: keyOf(seam.x, seam.y, seam.z), progress: 0.84, stage: 3, id: ID.GOLD, cooldown: 0 };
+    game.spawnDebris(seam.x, seam.y + 0.5, seam.z, ID.GOLD, 10, false);
+    game.shotToast = '+1 Gold Ore';
+    // Freeze the held pickaxe mid-strike, so the shot reads as a swing and not a pose.
+    game.hud.el.held.classList.add('swing');
+    game.syncHud();
+  },
+
+  build(game) {
+    // A different place and a brighter hour: out on the middle isle's plank span toward the
+    // beacon, laying the last plank, with the beam directly ahead and the void underneath.
+    const beacon = game.world.beacon;
+    const home = ISLES.home;
+    const from = { x: ISLES.middle.x, z: ISLES.middle.z };
+    const dx = beacon.x - from.x;
+    const dz = beacon.z - from.z;
+    const len = Math.hypot(dx, dz);
+    const ux = dx / len;
+    const uz = dz / len;
+    game.shock(80, 5, [{ x: from.x, z: from.z, r: 4.2 }, { x: home.x, z: home.z, r: 6 }]);
+    game.embers = 3;
+    game.slot = 0;
+    game.counts[0] = 4;
+    game.time = 88;
+    game.repaired = 11;
+
+    // The span: a one-wide plank deck from the middle isle's rim toward the beacon isle.
+    const y = ISLES.middle.top;
+    const startD = ISLES.middle.r + 0.6;
+    for (let d = startD; d <= startD + 5; d += 1) {
+      const x = Math.round(from.x + ux * d);
+      const z = Math.round(from.z + uz * d);
+      if (game.world.get(x, y, z) === ID.AIR) game.debugBlock(x, y, z, ID.PLANK);
+    }
+    // The plank just set down: a fresh burst of sawdust at the far end of the deck.
+    const tipX = from.x + ux * (startD + 5);
+    const tipZ = from.z + uz * (startD + 5);
+    game.spawnDebris(tipX, y + 0.6, tipZ, ID.PLANK, 8, false);
+
+    // Stand at the near end of the deck, so it recedes to the beam with the void on both sides.
+    const px = from.x + ux * (startD + 0.4);
+    const pz = from.z + uz * (startD + 0.4);
+    game.teleport(px, pz, Math.atan2(ux, -uz), -0.08, y + 1);
+    aim(game.player, [beacon.x + 0.5, ISLES.beacon.top + 4, beacon.z + 0.5]);
+    game.player.pitch = -0.15;
+    warnVisible(game, 0, 0.7, 18, 0.35);
+    game.crumble.front = game.world.crustCells.filter((c) => c.isle === 'middle'
+      && game.world.get(c.x, c.y, c.z) !== ID.AIR
+      && Math.hypot(c.x - from.x, c.z - from.z) < 4.2).slice(0, 2);
+    game.syncHud();
+  },
+
   start(game) {
     game.embers = 1;
     game.slot = 0;
@@ -120,81 +196,6 @@ const stages = {
     game.spawnDebris(biteX, home.top - 0.5, biteZ, ID.DIRT, 9, false);
     for (const p of game.particles) { p.vx *= 0.35; p.vy *= 0.35; p.vz *= 0.35; }
 
-    game.syncHud();
-  },
-
-  mine(game) {
-    // Underground, at the gold face: torch light on the rock, the pickaxe buried in a seam, and the
-    // mine's last shift still burning where the ore is richest.
-    const seam = { x: 34, y: 20, z: 30 };
-    // Close to the fire but still within reach of the seam: the burning man is the frame, and the
-    // gold he was working has to stay past him, not under his feet.
-    const px = 29.6;
-    const pz = 30.5;
-    game.teleport(px, pz, 0, 0, game.world.mine.floor);
-    // The island above still crumbles — the HUD keeps telling that story while the camera is below.
-    game.shock(72, 6, [{ x: px, z: pz, r: 3 }]);
-    game.embers = 2;
-    game.gold = 6;
-    game.slot = 2;
-    game.counts[2] = 14;
-    game.time = 44;
-    game.crumble.collapsed = 9;
-    game.crumble.front = [];
-    game.crumble.warnings.clear();
-
-    // Square on to the seam, then the pickaxe is put into the middle of it.
-    aim(game.player, [seam.x + 0.5, seam.y + 0.5, seam.z + 0.5]);
-    game.hit = { x: seam.x, y: seam.y, z: seam.z, id: ID.GOLD, normal: [-1, 0, 0] };
-    game.mining = { key: keyOf(seam.x, seam.y, seam.z), progress: 0.84, stage: 3, id: ID.GOLD, cooldown: 0 };
-    game.spawnDebris(seam.x, seam.y + 0.5, seam.z, ID.GOLD, 10, false);
-    game.shotToast = '+1 Gold Ore';
-    // Freeze the held pickaxe mid-strike, so the shot reads as a swing and not a pose.
-    game.hud.el.held.classList.add('swing');
-    game.syncHud();
-  },
-
-  build(game) {
-    // A different place and a brighter hour: out on the middle isle's plank span toward the
-    // beacon, laying the last plank, with the beam directly ahead and the void underneath.
-    const beacon = game.world.beacon;
-    const home = ISLES.home;
-    const from = { x: ISLES.middle.x, z: ISLES.middle.z };
-    const dx = beacon.x - from.x;
-    const dz = beacon.z - from.z;
-    const len = Math.hypot(dx, dz);
-    const ux = dx / len;
-    const uz = dz / len;
-    game.shock(80, 5, [{ x: from.x, z: from.z, r: 4.2 }, { x: home.x, z: home.z, r: 6 }]);
-    game.embers = 3;
-    game.slot = 0;
-    game.counts[0] = 4;
-    game.time = 88;
-    game.repaired = 11;
-
-    // The span: a one-wide plank deck from the middle isle's rim toward the beacon isle.
-    const y = ISLES.middle.top;
-    const startD = ISLES.middle.r + 0.6;
-    for (let d = startD; d <= startD + 5; d += 1) {
-      const x = Math.round(from.x + ux * d);
-      const z = Math.round(from.z + uz * d);
-      if (game.world.get(x, y, z) === ID.AIR) game.debugBlock(x, y, z, ID.PLANK);
-    }
-    // The plank just set down: a fresh burst of sawdust at the far end of the deck.
-    const tipX = from.x + ux * (startD + 5);
-    const tipZ = from.z + uz * (startD + 5);
-    game.spawnDebris(tipX, y + 0.6, tipZ, ID.PLANK, 8, false);
-
-    // Stand at the near end of the deck, so it recedes to the beam with the void on both sides.
-    const px = from.x + ux * (startD + 0.4);
-    const pz = from.z + uz * (startD + 0.4);
-    game.teleport(px, pz, Math.atan2(ux, -uz), -0.08, y + 1);
-    aim(game.player, [beacon.x + 0.5, ISLES.beacon.top + 4, beacon.z + 0.5]);
-    game.player.pitch = -0.15;
-    warnVisible(game, 0, 0.7, 18, 0.35);
-    game.crumble.front = game.world.crustCells.filter((c) => c.isle === 'middle'
-      && game.world.get(c.x, c.y, c.z) !== ID.AIR
-      && Math.hypot(c.x - from.x, c.z - from.z) < 4.2).slice(0, 2);
     game.syncHud();
   },
 

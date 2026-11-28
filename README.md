@@ -1,8 +1,8 @@
 # SKYFALL KEEP
 
 [![make.fun bounty](https://make.fun/badge/make-minecraft-01.svg)](https://make.fun/bounty/make-minecraft-01)
-[![bounty rank](https://make.fun/make-minecraft-01/RenaldiRenaldi/make-minecraft-01/rank.svg)](https://make.fun/bounty/make-minecraft-01)
-[![bounty reward](https://make.fun/make-minecraft-01/RenaldiRenaldi/make-minecraft-01/reward.svg)](https://make.fun/bounty/make-minecraft-01)
+[![bounty rank](https://make.fun/badge/make-minecraft-01/RenaldiRenaldi/make-minecraft-01/rank.svg)](https://make.fun/bounty/make-minecraft-01)
+[![bounty reward](https://make.fun/badge/make-minecraft-01/RenaldiRenaldi/make-minecraft-01/reward.svg)](https://make.fun/bounty/make-minecraft-01)
 
 A first-person voxel survival build for the **Make Minecraft (with a twist!)** bounty on
 [make.fun](https://make.fun/bounty/make-minecraft-01). One floating keep, three embers, one golden

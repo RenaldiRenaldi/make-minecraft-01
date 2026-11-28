@@ -1,77 +1,74 @@
-// The twist, and the clock that drives it.
+// The clock that eats the island.
 //
-// Every turf cell on the home and middle isles stands in a queue. When a cell's turn comes it takes
-// an orange fracture and holds it for CRUMBLE.warning seconds — long enough to run, jump or drop a
-// block on it — and then it tears away and falls into the void, taking a bite of the keep's
-// integrity with it. The next few cells in line show a faint preview sweep, so the player can read
-// where the keep is about to fail instead of losing the island to a surprise.
+// The home and middle isles expose a top layer of turf; every one of those cells can be picked.
+// A picked spot cracks orange and holds the crack for CRUMBLE.warning seconds — a breath in which
+// to step back, jump away or drop a block on it — and when the time is up it tears free and falls.
+// Cells just behind it in the queue shimmer faintly, so a fall is telegraphed instead of sudden.
 //
-// The queue is deliberately biased. Cells are picked near the player, in the half of the island
-// they are facing, and slightly further out than the last wound, so the erosion reads as one edge
-// being eaten away rather than as blocks disappearing at random behind the camera.
-//
-// Repairing is the counter-play: a block placed by the player is safe for CRUMBLE.repairGrace
-// seconds, and placing a block on a marked cell cancels the warning immediately.
+// The draw is deliberately lopsided: close to the player, inside the direction they gaze, and a
+// stride away from the previous wound. The island therefore erodes along one edge the player can
+// read, rather than dropping blocks behind the camera. The answer is the placed block: a repair is
+// safe for CRUMBLE.repairGrace seconds, and setting one on a marked cell clears the mark.
 
 import { CRUMBLE, ID, ISLES } from './config.js';
 import { makeRng } from './random.js';
 import { keyOf } from './world.js';
 
-/** The four in-plane neighbours, used to decide whether a cell is on the rim. */
+/** Flat neighbours; a cell missing any of these is on the rim. */
 const SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+/** Ceilings for the two transient lists, so a long run cannot grow them forever. */
+const BLOCK_CAP = 64;
+const CHIP_CAP = 96;
 
-/** Never let the fall list grow without bound, however long a run lasts. */
-const FALL_LIMIT = 64;
-const CHIP_LIMIT = 96;
+/** Planar distance from a cell to a point, measured to the cell's centre. */
+const sprawl = (x, z, at) => Math.hypot(x + 0.5 - at[0], z + 0.5 - at[2]);
 
 export class Crumble {
   constructor(world, seed) {
     this.world = world;
-    // Its own stream, so a change to world generation cannot reshuffle the collapse order and a
-    // staged screenshot is reproducible for a given seed.
+    // Its own stream, so changing world generation cannot reorder the collapse, while a seed still
+    // rebuilds exactly the same keep and the same falls.
     this.rng = makeRng((seed ^ 0x2f6e2b1) >>> 0);
     this.enabled = true;
     this.reset(world);
   }
 
-  /** Clear the clock and everything in the air; called on every restart. */
+  /** A fresh clock. Every restart calls this beside building a new world. */
   reset(world) {
     this.world = world;
     this.clock = 0;
     this.timer = CRUMBLE.firstGap;
     this.gap = CRUMBLE.baseGap;
-    /** Marked cells, keyed by position, holding their age and the block they will drop. */
+    /** Live marks by cell key: {x, y, z, age, progress, id}. */
     this.warnings = new Map();
-    /** The preview sweep: cells that will be marked soon, drawn faintly. */
+    /** The preview ring, the cells most likely to be marked next. */
     this.front = [];
-    /** Blocks tumbling into the void, and the small chips thrown off by a bite. */
+    /** Tumbling blocks and the chips a bite throws. */
     this.blocks = [];
     this.chips = [];
     this.collapsed = 0;
-    /** Timestamps of the recent extra bites, so one collapse cannot become a landslide. */
+    /** When recent extra bites landed, so a single fall cannot become a landslide. */
     this.bites = [];
     this.previewClock = 0;
-    /** Where the last block came away, so the next warning can follow the wound outward. */
+    /** The cell that gave way last; the erosion walks outward from it. */
     this.lastWound = null;
   }
 
   /**
-   * The spawn pad is never eaten: the player must always have somewhere to land on the first
-   * frame of a run, and a keep that opens by dropping the ground under the camera is not a twist,
-   * it is a bug the player cannot see.
+   * The spawn disc is exempt: a run's first frame must always have ground below the player. An
+   * opening that drops the camera into the void is a bug wearing the twist's clothes.
    */
-  protectedSpawn(x, z) {
-    return Math.hypot(x + 0.5 - ISLES.home.x, z + 0.5 - ISLES.home.z) < 2.8;
+  nearSpawn(x, z) {
+    return sprawl(x, z, [ISLES.home.x, 0, ISLES.home.z]) < 2.8;
   }
 
   /**
-   * Can this cell be marked? It has to be a live turf block with open sky above, on the rim of its
-   * island, not already marked, not freshly repaired, and not under the player's feet.
+   * May this cell be marked? It has to stand with open sky, sit on the rim, carry no live mark and
+   * no fresh repair, and stay out from below the player.
    */
-  isCandidate(cell, playerPos) {
-    const { x, y, z } = cell;
+  canMark(spot, at) {
+    const { x, y, z } = spot;
     if (this.world.get(x, y, z) === ID.AIR) return false;
-    // A block with something on top of it is covered ground, not an edge.
     if (this.world.get(x, y + 1, z) !== ID.AIR) return false;
 
     let rim = false;
@@ -85,98 +82,93 @@ export class Crumble {
 
     const key = keyOf(x, y, z);
     if (this.warnings.has(key)) return false;
-    if (this.protectedSpawn(x, z)) return false;
+    if (this.nearSpawn(x, z)) return false;
 
-    // A repair has to mean something: twelve seconds of safety, then it is fair game again.
-    const placedAt = this.world.placedSites.get(key);
-    if (placedAt !== undefined && this.clock - placedAt < CRUMBLE.repairGrace) return false;
+    const repairedAt = this.world.placedSites.get(key);
+    if (repairedAt !== undefined && this.clock - repairedAt < CRUMBLE.repairGrace) return false;
 
-    if (playerPos) {
-      const reach = Math.hypot(x + 0.5 - playerPos[0], z + 0.5 - playerPos[2]);
-      // Never directly underfoot, and never on the row the player's feet are standing in.
-      if (reach < 2.4 && y >= Math.floor(playerPos[1]) - 1) return false;
+    if (at) {
+      // Not underfoot, and not on the row the feet stand in.
+      if (sprawl(x, z, at) < 2.4 && y >= Math.floor(at[1]) - 1) return false;
     }
     return true;
   }
 
-  /** Every markable rim cell, with its distance from the player for the picker to sort on. */
-  candidates(playerPos) {
-    const list = [];
-    for (const cell of this.world.crustCells) {
-      if (!this.isCandidate(cell, playerPos)) continue;
-      const dist = playerPos
-        ? Math.hypot(cell.x + 0.5 - playerPos[0], cell.z + 0.5 - playerPos[2])
-        : 7.5;
-      list.push({ x: cell.x, y: cell.y, z: cell.z, dist, isle: cell.isle });
+  /** Every markable rim cell, with its distance from the player, ready to sort. */
+  poolOf(at) {
+    const bunch = [];
+    for (const spot of this.world.crustCells) {
+      if (!this.canMark(spot, at)) continue;
+      const distance = at ? sprawl(spot.x, spot.z, at) : 7.5;
+      bunch.push({ x: spot.x, y: spot.y, z: spot.z, dist: distance, isle: spot.isle });
     }
-    return list;
+    return bunch;
   }
 
   /**
-   * Rebuild the preview sweep. Preview cells are rim cells seven-ish blocks away — the ring the
-   * player is most likely to be looking at — so the sweep sits on the visible edge of the island
-   * rather than on a rim half a screen behind them.
+   * Rebuild the preview ring: the rim cells about seven or eight blocks out, so the shimmer reads
+   * as the near edge rather than as something behind the player.
    */
-  refreshFront(playerPos) {
-    const pool = this.candidates(playerPos);
-    pool.sort((a, b) => Math.abs(a.dist - 7.5) - Math.abs(b.dist - 7.5));
-    this.front = pool.slice(0, CRUMBLE.maxWarnings);
+  rebuildFront(at) {
+    const bunch = this.poolOf(at);
+    bunch.sort((a, b) => Math.abs(a.dist - 7.5) - Math.abs(b.dist - 7.5));
+    this.front = bunch.slice(0, CRUMBLE.maxWarnings);
   }
 
-  /** Put a cell on the firing line. Returns false if it could not be marked. */
-  warn(cell, playerPos) {
-    if (!cell) return false;
-    const key = keyOf(cell.x, cell.y, cell.z);
+  /** Put a cell on the firing line. False when it cannot be marked. */
+  putMark(spot, at) {
+    if (!spot) return false;
+    const key = keyOf(spot.x, spot.y, spot.z);
     if (this.warnings.has(key)) return false;
-    const id = this.world.get(cell.x, cell.y, cell.z);
+    const id = this.world.get(spot.x, spot.y, spot.z);
     if (id === ID.AIR) return false;
-    this.warnings.set(key, { x: cell.x, y: cell.y, z: cell.z, age: 0, progress: 0, id });
-    this.front = this.front.filter((c) => keyOf(c.x, c.y, c.z) !== key);
+    this.warnings.set(key, { x: spot.x, y: spot.y, z: spot.z, age: 0, progress: 0, id });
+    this.front = this.front.filter((edge) => keyOf(edge.x, edge.y, edge.z) !== key);
     return true;
   }
 
   /**
-   * The block gives way. The cell itself always goes; often the soil under it goes too, which is
-   * what turns a clean hole into a bitten edge — but at most three extra bites in any two seconds,
-   * so a burst of damage still reads as one collapse.
+   * The block gives way. The marked cell always goes; most of the time the soil below it goes too,
+   * which is what turns a pinhole into a bitten edge. No more than three extra bites in two seconds
+   * keeps a burst reading as one collapse instead of a landslide.
    */
-  collapse(cell, hooks) {
-    const key = keyOf(cell.x, cell.y, cell.z);
-    const id = this.world.get(cell.x, cell.y, cell.z);
+  breakAway(spot, events) {
+    const key = keyOf(spot.x, spot.y, spot.z);
+    const id = this.world.get(spot.x, spot.y, spot.z);
     this.warnings.delete(key);
-    this.front = this.front.filter((c) => keyOf(c.x, c.y, c.z) !== key);
+    this.front = this.front.filter((edge) => keyOf(edge.x, edge.y, edge.z) !== key);
     if (id === ID.AIR) return;
 
-    this.world.set(cell.x, cell.y, cell.z, ID.AIR);
-    this.spawnFalling(cell.x, cell.y, cell.z, id, -1.4, 1);
+    this.world.set(spot.x, spot.y, spot.z, ID.AIR);
+    this.spawnFalling(spot.x, spot.y, spot.z, id, -1.4, 1);
     this.collapsed += 1;
-    this.lastWound = { x: cell.x, z: cell.z };
+    this.lastWound = { x: spot.x, z: spot.z };
 
     this.bites = this.bites.filter((stamp) => this.clock - stamp < 2);
     if (this.rng() < 0.65 && this.bites.length < 3) {
-      const under = this.world.get(cell.x, cell.y - 1, cell.z);
-      // Ember and beacon cores are load-bearing goal pieces; the soil around them may fall, they
-      // may not, or the middle isle could lose the thing the player was sent to collect.
-      const keep = under === ID.AIR || under === ID.EMBER || under === ID.BEACON;
-      if (!keep) {
+      const below = this.world.get(spot.x, spot.y - 1, spot.z);
+      // An ember or the beacon core is load-bearing: the soil around it may fall, it may not, or
+      // the middle isle could lose the very thing the run is about.
+      const held = below === ID.AIR || below === ID.EMBER || below === ID.BEACON;
+      if (!held) {
         this.bites.push(this.clock);
-        this.world.set(cell.x, cell.y - 1, cell.z, ID.AIR);
-        this.spawnFalling(cell.x, cell.y - 1, cell.z, under, -0.8, 0.9);
-        this.throwChips(cell, under, 2);
+        this.world.set(spot.x, spot.y - 1, spot.z, ID.AIR);
+        this.spawnFalling(spot.x, spot.y - 1, spot.z, below, -0.8, 0.9);
+        this.flingChips(spot, below, 2);
       }
     }
 
-    if (hooks && hooks.onCollapse) hooks.onCollapse(cell, id);
+    if (events && events.onCollapse) events.onCollapse(spot, id);
   }
 
-  /** Small fragments thrown up and out of a fresh bite; they fall faster than the blocks do. */
-  throwChips(cell, id, count) {
+  /** Small fragments flung up out of a fresh bite; they outrun the block they came from. */
+  flingChips(spot, id, count) {
     for (let i = 0; i < count; i += 1) {
-      if (this.chips.length >= CHIP_LIMIT) return;
+      if (this.chips.length >= CHIP_CAP) return;
       this.chips.push({
-        x: cell.x + 0.2 + this.rng() * 0.6,
-        y: cell.y - 0.6,
-        z: cell.z + 0.2 + this.rng() * 0.6,
+        x: spot.x + 0.2 + this.rng() * 0.6,
+        y: spot.y - 0.6,
+        z: spot.z + 0.2 + this.rng() * 0.6,
         vx: (this.rng() - 0.5) * 3,
         vy: 1 + this.rng() * 2.5,
         vz: (this.rng() - 0.5) * 3,
@@ -188,9 +180,9 @@ export class Crumble {
     }
   }
 
-  /** A whole block on its way down: it keeps a little sideways drift so a fall is never a lift. */
+  /** A whole block on the way down, with enough spin and drift that the fall never looks lifted. */
   spawnFalling(x, y, z, id, vy, scale) {
-    if (this.blocks.length >= FALL_LIMIT) this.blocks.shift();
+    if (this.blocks.length >= BLOCK_CAP) this.blocks.shift();
     this.blocks.push({
       x: x + 0.5,
       y: y + 0.5,
@@ -208,112 +200,112 @@ export class Crumble {
     });
   }
 
-  /** Integrate the falling blocks and chips. They are gone once they are well below the void. */
-  updateFalling(dt) {
-    for (let i = this.blocks.length - 1; i >= 0; i -= 1) {
-      const b = this.blocks[i];
-      b.vy -= 16 * dt;
-      b.y += b.vy * dt;
-      b.x += Math.sin(b.ry) * 0.05 * dt;
-      b.rx += b.vrx * dt;
-      b.ry += b.vry * dt;
-      b.t += dt;
-      if (b.y < -6) this.blocks.splice(i, 1);
+  /** Integrate blocks and chips; both are dropped once they are well below the islands. */
+  driftCubes(step) {
+    for (let index = this.blocks.length - 1; index >= 0; index -= 1) {
+      const cube = this.blocks[index];
+      cube.vy -= 16 * step;
+      cube.y += cube.vy * step;
+      cube.x += Math.sin(cube.ry) * 0.05 * step;
+      cube.rx += cube.vrx * step;
+      cube.ry += cube.vry * step;
+      cube.t += step;
+      if (cube.y < -6) this.blocks.splice(index, 1);
     }
-    for (let i = this.chips.length - 1; i >= 0; i -= 1) {
-      const c = this.chips[i];
-      c.life -= dt;
-      c.vy -= 18 * dt;
-      c.x += c.vx * dt;
-      c.y += c.vy * dt;
-      c.z += c.vz * dt;
-      if (c.life <= 0 || c.y < -4) this.chips.splice(i, 1);
+    for (let index = this.chips.length - 1; index >= 0; index -= 1) {
+      const shard = this.chips[index];
+      shard.life -= step;
+      shard.vy -= 18 * step;
+      shard.x += shard.vx * step;
+      shard.y += shard.vy * step;
+      shard.z += shard.vz * step;
+      if (shard.life <= 0 || shard.y < -4) this.chips.splice(index, 1);
     }
   }
 
   /**
-   * Score a candidate as the next warning. Lower is better: near, but not on, the player; in front
-   * of them rather than behind; and a touch further out than the last wound, so the bite spreads
-   * along the rim the player is already watching instead of teleporting across the island.
+   * Rank a cell for the next mark; lower wins. Near the eight-block ring, in front rather than
+   * behind, and a step or two out from the last wound so the bite walks along the rim.
    */
-  score(cell, playerPos, look) {
-    // Prefer the ring at about eight blocks: close enough to be legible, far enough to be fair.
-    let s = Math.abs(cell.dist - 8);
-    if (look) {
-      const dx = cell.x + 0.5 - playerPos[0];
-      const dz = cell.z + 0.5 - playerPos[2];
-      const len = Math.hypot(dx, dz) || 1;
-      const facing = (dx * look[0] + dz * look[2]) / len;
-      // A cell behind the player is still legal, just four times less likely to be chosen.
-      s += (1 - facing) * 6;
+  weight(spot, at, gaze) {
+    let rank = Math.abs(spot.dist - 8);
+
+    if (gaze) {
+      const dx = spot.x + 0.5 - at[0];
+      const dz = spot.z + 0.5 - at[2];
+      const length = Math.hypot(dx, dz) || 1;
+      const facing = (dx * gaze[0] + dz * gaze[2]) / length;
+      // Behind the player is still allowed, just four times less likely.
+      rank += (1 - facing) * 6;
     }
+
     if (this.lastWound) {
-      const spread = Math.hypot(cell.x - this.lastWound.x, cell.z - this.lastWound.z);
-      s += Math.abs(spread - 2.4);
+      const spread = Math.hypot(spot.x - this.lastWound.x, spot.z - this.lastWound.z);
+      rank += Math.abs(spread - 2.4);
     }
-    return s;
+    return rank;
   }
 
-  /** Pick the next cell to mark, weighted by score, from a short list of the best candidates. */
-  pick(playerPos, look, minDist, maxDist) {
-    const pool = this.candidates(playerPos).filter((c) => c.dist > minDist && c.dist < maxDist);
-    if (pool.length === 0) return null;
-    pool.sort((a, b) => this.score(a, playerPos, look) - this.score(b, playerPos, look));
-    const shortlist = pool.slice(0, Math.min(6, pool.length));
+  /** Choose the next mark from the six best-ranked candidates with one weighted draw. */
+  drawCell(at, gaze, minDist, maxDist) {
+    const bunch = this.poolOf(at).filter((spot) => spot.dist > minDist && spot.dist < maxDist);
+    if (bunch.length === 0) return null;
+    bunch.sort((a, b) => this.weight(a, at, gaze) - this.weight(b, at, gaze));
+    const shortlist = bunch.slice(0, Math.min(6, bunch.length));
     return shortlist[Math.floor(this.rng() * shortlist.length)];
   }
 
   /**
-   * One step of the clock. `hooks.onWarn` and `hooks.onCollapse` let the game add sound and shake
-   * without this file knowing what a speaker or a camera is.
+   * One tick. events.onWarn and events.onCollapse are how the game adds sound and shake without this
+   * file knowing what a speaker or a camera is.
    */
-  update(dt, playerPos, hooks = {}) {
-    this.updateFalling(dt);
+  update(step, at, events = {}) {
+    this.driftCubes(step);
     if (!this.enabled) return;
 
-    this.clock += dt;
-    // The keep tightens as it dies: the gap shrinks linearly from baseGap to minGap.
+    this.clock += step;
+    // The island tightens as it dies: the gap shrinks linearly towards minGap.
     this.gap = Math.max(CRUMBLE.minGap, CRUMBLE.baseGap - this.clock * CRUMBLE.tighten);
 
-    const look = hooks.look ?? null;
-    this.timer -= dt;
+    const gaze = events.look ?? null;
+    this.timer -= step;
     if (this.timer <= 0) {
       this.timer = this.gap;
       if (this.warnings.size < CRUMBLE.maxWarnings) {
-        const next = this.pick(playerPos, look, 3.2, 26);
-        if (next && this.warn(next, playerPos) && hooks.onWarn) hooks.onWarn(next);
+        const next = this.drawCell(at, gaze, 3.2, 26);
+        if (next && this.putMark(next, at) && events.onWarn) events.onWarn(next);
       }
-      // Past forty seconds the island is failing on two fronts, not one. The cap on live marks is
-      // what keeps the screen readable, so the extra mark only lands when there is room for it.
+      // Past forty seconds the keep fails on two fronts. The live-mark cap is what keeps the
+      // screen readable, so the second front only opens when there is room for it.
       if (this.clock > 40 && this.rng() < 0.4 && this.warnings.size < CRUMBLE.maxWarnings) {
-        const extra = this.pick(playerPos, look, 5, 30);
-        if (extra && this.warn(extra, playerPos) && hooks.onWarn) hooks.onWarn(extra);
+        const extra = this.drawCell(at, gaze, 5, 30);
+        if (extra && this.putMark(extra, at) && events.onWarn) events.onWarn(extra);
       }
-      this.refreshFront(playerPos);
+      this.rebuildFront(at);
     }
 
-    // Age the marks. A mark whose block was mined, or replaced, is dropped without a collapse.
-    for (const [key, mark] of [...this.warnings]) {
-      if (this.world.get(mark.x, mark.y, mark.z) === ID.AIR) {
+    // Age the marks. A mark whose block was mined or replaced simply disappears.
+    for (const [key, scar] of [...this.warnings]) {
+      if (this.world.get(scar.x, scar.y, scar.z) === ID.AIR) {
         this.warnings.delete(key);
         continue;
       }
-      mark.age += dt;
-      mark.progress = Math.min(1, mark.age / CRUMBLE.warning);
-      if (mark.age >= CRUMBLE.warning) {
+      scar.age += step;
+      scar.progress = Math.min(1, scar.age / CRUMBLE.warning);
+      if (scar.age >= CRUMBLE.warning) {
         this.warnings.delete(key);
-        this.collapse(mark, hooks);
+        this.breakAway(scar, events);
       }
     }
 
-    this.previewClock += dt;
+    this.previewClock += step;
     if (this.previewClock > 0.6) {
       this.previewClock = 0;
-      this.refreshFront(playerPos);
+      this.rebuildFront(at);
     }
   }
 
-  /** Seconds until the next rim block is marked, for the HUD's countdown bar. */
+  /** Seconds until the next rim spot is marked, for the HUD's countdown. */
   nextIn() {
     return Math.max(0, this.timer);
   }
@@ -324,38 +316,37 @@ export class Crumble {
   }
 
   /**
-   * What the renderer draws on the blocks themselves: a growing, glowing crack for every mark,
-   * plus a softly pulsing preview of the cells that are next in line. Progress is the crack stage,
-   * in the renderer's own 0..1 range.
+   * What the renderer paints on the blocks: a growing glowing crack on each mark, plus a soft pulse
+   * on the preview ring. progress is the crack stage in the renderer's 0..1 range.
    */
   overlays() {
     const list = [];
-    for (const mark of this.warnings.values()) {
-      list.push({ x: mark.x, y: mark.y, z: mark.z, progress: mark.progress, preview: false });
+    for (const scar of this.warnings.values()) {
+      list.push({ x: scar.x, y: scar.y, z: scar.z, progress: scar.progress, preview: false });
     }
-    // The preview breathes rather than grows: it is a warning of a warning, and a preview that
-    // filled up like a real mark would make the edge look twice as urgent as it is.
+    // The preview breathes instead of filling: a preview that grew like a real crack would make
+    // the edge look twice as urgent as it is.
     const breathe = 0.12 + Math.max(0, Math.sin(this.clock * 2.6)) * 0.35;
-    for (const cell of this.front) {
-      if (this.warnings.has(keyOf(cell.x, cell.y, cell.z))) continue;
-      list.push({ x: cell.x, y: cell.y, z: cell.z, progress: breathe, preview: true });
+    for (const spot of this.front) {
+      if (this.warnings.has(keyOf(spot.x, spot.y, spot.z))) continue;
+      list.push({ x: spot.x, y: spot.y, z: spot.z, progress: breathe, preview: true });
     }
     return list;
   }
 
-  /** The cubes the renderer draws in the air: falling blocks plus their chips. */
+  /** The cubes the renderer draws in the air: falling blocks and their chips. */
   fallingCubes() {
-    const cubes = this.blocks.map((b) => ({
-      x: b.x, y: b.y, z: b.z, id: b.id, scale: b.scale,
-      rx: b.rx, ry: b.ry, rz: b.rz,
+    const cubes = this.blocks.map((cube) => ({
+      x: cube.x, y: cube.y, z: cube.z, id: cube.id, scale: cube.scale,
+      rx: cube.rx, ry: cube.ry, rz: cube.rz,
     }));
-    for (const chip of this.chips) {
+    for (const shard of this.chips) {
       cubes.push({
-        x: chip.x, y: chip.y, z: chip.z, id: chip.id,
-        // Chips shrink as they die, so the spray thins out instead of stopping abruptly.
-        scale: chip.scale * Math.min(1, chip.life),
-        rx: chip.spin + chip.life * 2,
-        ry: chip.spin,
+        x: shard.x, y: shard.y, z: shard.z, id: shard.id,
+        // A shard shrinks as it dies, thinning the spray instead of cutting it off.
+        scale: shard.scale * Math.min(1, shard.life),
+        rx: shard.spin + shard.life * 2,
+        ry: shard.spin,
         rz: 0,
       });
     }

@@ -1,6 +1,14 @@
-// Keyboard and mouse, kept boring on purpose: WASD moves, the mouse looks once the pointer is
-// locked, left click mines, right click places, space jumps (twice), 1-7 pick a slot, Esc pauses.
-// Discrete events are queued so a tap is never lost between frames.
+// One place for keyboard and mouse: held keys, the two mouse buttons, per-frame look deltas, wheel
+// notches and a queue of discrete key presses. Taps are queued rather than polled so a quick press
+// between two frames is never dropped, and every held input is released when focus disappears.
+
+const PREVENTED_KEYS = [
+  'Space', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE', 'KeyM',
+  'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
+];
+
+/** Look deltas are clamped per event: a stale pointer-lock jump can otherwise snap the camera. */
+const LOOK_LIMIT = 160;
 
 export class Input {
   constructor(canvas) {
@@ -14,47 +22,51 @@ export class Input {
     this.locked = false;
     this.handlers = {};
 
-    window.addEventListener('keydown', (e) => {
-      const tag = e.target && e.target.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || e.metaKey || e.ctrlKey) return;
-      if (e.repeat) return;
-      this.keys.add(e.code);
-      if (['Space', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE', 'KeyM', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
-        e.preventDefault();
-      }
-      this.actions.push(e.code);
+    window.addEventListener('keydown', (event) => {
+      const tag = event.target && event.target.tagName;
+      // Typing in a field, a browser shortcut or a key held down for repeat is not a game action.
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || event.metaKey || event.ctrlKey) return;
+      if (event.repeat) return;
+      this.keys.add(event.code);
+      if (PREVENTED_KEYS.includes(event.code)) event.preventDefault();
+      this.actions.push(event.code);
     });
-    window.addEventListener('keyup', (e) => {
-      this.keys.delete(e.code);
+
+    window.addEventListener('keyup', (event) => {
+      this.keys.delete(event.code);
     });
+
     window.addEventListener('blur', () => this.release());
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) this.release();
     });
 
-    canvas.addEventListener('mousedown', (e) => {
+    canvas.addEventListener('mousedown', (event) => {
+      // The click that starts the run is also the gesture that captures the pointer.
       if (!this.locked && this.handlers.lockRequest) this.handlers.lockRequest();
-      if (e.button === 0) this.buttons[0] = true;
-      if (e.button === 2) this.buttons[1] = true;
+      if (event.button === 0) this.buttons[0] = true;
+      if (event.button === 2) this.buttons[1] = true;
     });
-    window.addEventListener('mouseup', (e) => {
-      if (e.button === 0) this.buttons[0] = false;
-      if (e.button === 2) this.buttons[1] = false;
+
+    window.addEventListener('mouseup', (event) => {
+      if (event.button === 0) this.buttons[0] = false;
+      if (event.button === 2) this.buttons[1] = false;
     });
-    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
-    window.addEventListener('mousemove', (e) => {
+
+    canvas.addEventListener('contextmenu', (event) => event.preventDefault());
+
+    window.addEventListener('mousemove', (event) => {
       if (!this.locked) return;
-      // A stale pointer delta can arrive just after the lock is taken, sometimes as a few thousand
-      // pixels, and snap the camera somewhere else entirely; clamp each event to a human flick.
-      const dx = e.movementX || 0;
-      const dy = e.movementY || 0;
-      this.dx += Math.max(-160, Math.min(160, dx));
-      this.dy += Math.max(-160, Math.min(160, dy));
+      const moveX = event.movementX || 0;
+      const moveY = event.movementY || 0;
+      this.dx += Math.max(-LOOK_LIMIT, Math.min(LOOK_LIMIT, moveX));
+      this.dy += Math.max(-LOOK_LIMIT, Math.min(LOOK_LIMIT, moveY));
     });
-    window.addEventListener('wheel', (e) => {
+
+    window.addEventListener('wheel', (event) => {
       if (!this.locked) return;
-      this.wheel += Math.sign(e.deltaY);
-      e.preventDefault();
+      this.wheel += Math.sign(event.deltaY);
+      event.preventDefault();
     }, { passive: false });
 
     document.addEventListener('pointerlockchange', () => {
@@ -71,14 +83,14 @@ export class Input {
     });
   }
 
-  /** The browser only allows this from a real gesture: the Play button and the canvas click. */
+  /** Only callable from a real gesture (the Play button or a click on the view). */
   requestLock() {
     if (!this.canvas.requestPointerLock) return;
     try {
-      const p = this.canvas.requestPointerLock();
-      if (p && p.catch) p.catch(() => {});
+      const request = this.canvas.requestPointerLock();
+      if (request && request.catch) request.catch(() => {});
     } catch {
-      // A refused lock is not fatal: the game still runs, it just cannot capture the mouse.
+      // A refused lock is harmless: the game plays, it just cannot capture the mouse.
     }
   }
 
@@ -87,8 +99,8 @@ export class Input {
   }
 
   /**
-   * Drop every held key, button and queued action, so a lost window never leaves the pickaxe
-   * swinging — and a key tapped as focus left cannot fire into the pause card on return.
+   * Forget every key, button, delta and queued press. Called when focus is lost (so no pickaxe
+   * keeps swinging) and when the overlay takes over (so a stray key cannot fire into a card).
    */
   release() {
     this.keys.clear();
@@ -99,22 +111,25 @@ export class Input {
     this.wheel = 0;
   }
 
+  /** Take the queued presses and clear the queue. */
   drainActions() {
-    const list = this.actions;
+    const queued = this.actions;
     this.actions = [];
-    return list;
+    return queued;
   }
 
+  /** Take the accumulated look distance since the last call. */
   drainLook() {
-    const out = { dx: this.dx, dy: this.dy };
+    const delta = { dx: this.dx, dy: this.dy };
     this.dx = 0;
     this.dy = 0;
-    return out;
+    return delta;
   }
 
+  /** Take the accumulated wheel notches since the last call. */
   drainWheel() {
-    const w = this.wheel;
+    const notches = this.wheel;
     this.wheel = 0;
-    return w;
+    return notches;
   }
 }

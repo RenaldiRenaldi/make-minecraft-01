@@ -1,144 +1,144 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<title>SKYFALL KEEP — hold the floating keep</title>
-<meta name="description" content="A first-person voxel survival build: mine, place, double-jump and repair a crumbling floating island before it falls into the void." />
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230d1c26'/%3E%3Cpath d='M16 5 27 11v10L16 27 5 21V11z' fill='%233fd0b6'/%3E%3Cpath d='M16 12v9M11 16h10' stroke='%23ffb45c' stroke-width='2'/%3E%3C/svg%3E" />
-<link rel="stylesheet" href="./style.css" />
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>SKYFALL KEEP — hold the floating keep</title>
+  <meta name="description" content="A first-person voxel survival build: mine, place, double-jump and repair a crumbling floating island before it falls into the void." />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230d1c26'/%3E%3Cpath d='M16 5 27 11v10L16 27 5 21V11z' fill='%233fd0b6'/%3E%3Cpath d='M16 12v9M11 16h10' stroke='%23ffb45c' stroke-width='2'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="./style.css" />
 </head>
 <body>
-<canvas id="scene" aria-label="SKYFALL KEEP game view"></canvas>
-<div id="danger" aria-hidden="true"></div>
-<div id="flash" aria-hidden="true"></div>
+  <canvas id="scene" aria-label="SKYFALL KEEP game view"></canvas>
+  <div id="danger" aria-hidden="true"></div>
+  <div id="flash" aria-hidden="true"></div>
 
-<main id="hud" class="hud" aria-live="polite">
-<section class="hud__left" aria-label="Keep status">
-  <div class="card integrity" id="integrity">
-    <div class="integrity__head">
-      <p class="eyebrow">Island Integrity</p>
-      <span class="eyebrow" id="integrity-status">Holding</span>
-    </div>
-    <p class="integrity__value"><span id="integrity-value">100</span><small>%</small></p>
-    <div class="integrity__bar" id="integrity-bar" role="progressbar" aria-label="Island integrity" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
-      <div class="integrity__fill" id="integrity-fill"></div>
-      <div class="integrity__ticks"></div>
-    </div>
-    <div class="integrity__foot">
-      <span>Turf left standing</span>
-      <b id="integrity-cells">0 / 0</b>
-    </div>
-    <div class="collapse">
-      <div class="integrity__foot">
-        <span class="eyebrow">Crumble front</span>
-        <b id="front-count">0 edges</b>
+  <main id="hud" class="hud" aria-live="polite">
+    <section class="hud__left" aria-label="Keep status">
+      <div class="card integrity" id="integrity">
+        <div class="integrity__head">
+          <p class="eyebrow">Island Integrity</p>
+          <span class="eyebrow" id="integrity-status">Holding</span>
+        </div>
+        <p class="integrity__value"><span id="integrity-value">100</span><small>%</small></p>
+        <div class="integrity__bar" id="integrity-bar" role="progressbar" aria-label="Island integrity" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
+          <div class="integrity__fill" id="integrity-fill"></div>
+          <div class="integrity__ticks"></div>
+        </div>
+        <div class="integrity__foot">
+          <span>Turf left standing</span>
+          <b id="integrity-cells">0 / 0</b>
+        </div>
+        <div class="collapse">
+          <div class="integrity__foot">
+            <span class="eyebrow">Crumble front</span>
+            <b id="front-count">0 edges</b>
+          </div>
+          <div class="integrity__foot integrity__foot--gap">
+            <span>Next collapse</span>
+            <b id="collapse-time">0.0s</b>
+          </div>
+          <div class="collapse__track"><div class="collapse__fill" id="collapse-fill"></div></div>
+        </div>
       </div>
-      <div class="integrity__foot integrity__foot--gap">
-        <span>Next collapse</span>
-        <b id="collapse-time">0.0s</b>
+    </section>
+
+    <section class="card hud__right" aria-label="Beacon objective">
+      <p class="eyebrow">Blocks to Beacon</p>
+      <p class="beacon__count" id="beacon-count"><span id="beacon-count-value">--</span><small id="beacon-note">Mine embers, bridge out</small></p>
+      <div class="embers">
+        <span class="embers__label">Embers</span>
+        <i class="ember" data-ember="0"></i>
+        <i class="ember" data-ember="1"></i>
+        <i class="ember" data-ember="2"></i>
       </div>
-      <div class="collapse__track"><div class="collapse__fill" id="collapse-fill"></div></div>
+    </section>
+
+    <div class="card stats" aria-label="Run statistics">
+      <div><span>Time aloft</span><b id="stat-time">0:00</b></div>
+      <div><span>Blocks fallen</span><b id="stat-fallen">0</b></div>
+      <div><span>Blocks repaired</span><b id="stat-repaired">0</b></div>
+      <div class="gold"><span>Gold ore</span><b id="gold-count">0</b></div>
     </div>
-  </div>
-</section>
 
-<section class="card hud__right" aria-label="Beacon objective">
-  <p class="eyebrow">Blocks to Beacon</p>
-  <p class="beacon__count" id="beacon-count"><span id="beacon-count-value">--</span><small id="beacon-note">Mine embers, bridge out</small></p>
-  <div class="embers">
-    <span class="embers__label">Embers</span>
-    <i class="ember" data-ember="0"></i>
-    <i class="ember" data-ember="1"></i>
-    <i class="ember" data-ember="2"></i>
-  </div>
-</section>
+    <div class="crosshair" id="crosshair" aria-hidden="true"><i></i></div>
+    <div class="banner" id="banner" aria-live="assertive"></div>
 
-<div class="card stats" aria-label="Run statistics">
-  <div><span>Time aloft</span><b id="stat-time">0:00</b></div>
-  <div><span>Blocks fallen</span><b id="stat-fallen">0</b></div>
-  <div><span>Blocks repaired</span><b id="stat-repaired">0</b></div>
-  <div class="gold"><span>Gold ore</span><b id="gold-count">0</b></div>
-</div>
+    <div class="prompt" id="prompt"></div>
+    <div class="toasts" id="toasts"></div>
 
-<div class="crosshair" id="crosshair" aria-hidden="true"><i></i></div>
-<div class="banner" id="banner" aria-live="assertive"></div>
-
-<div class="prompt" id="prompt"></div>
-<div class="toasts" id="toasts"></div>
-
-<div class="hotbar-wrap">
-  <div class="hotbar__label" id="hotbar-label">Build slots · 1-7</div>
-  <div class="hotbar" id="hotbar" role="toolbar" aria-label="Build slots"></div>
-</div>
-
-<div class="card hint" id="hint">
-  <div class="hint__row"><kbd>WASD</kbd> move · <kbd>Mouse</kbd> look · <kbd>Space</kbd> jump ×2</div>
-  <div class="hint__row"><kbd>LMB</kbd> mine · <kbd>RMB</kbd> place · <kbd>1-7</kbd> blocks</div>
-  <div class="hint__row"><kbd>E</kbd> beacon · <kbd>Esc</kbd> pause · <kbd>M</kbd> mute</div>
-</div>
-
-<canvas class="held" id="held" width="560" height="560" aria-hidden="true"></canvas>
-</main>
-
-<section class="screen" id="screen-title">
-  <div class="poster">
-    <span class="poster__kicker">A skyblock keep in the void</span>
-    <h1>SKYFALL<span>KEEP</span></h1>
-    <p class="poster__lede">
-      Your island is coming apart. Edge blocks crack <b>orange</b>, hold for a breath, then drop.
-      Mine the three <b>embers</b> on the middle isle, bridge across the gap, and light the
-      <b>golden beacon</b> before the last turf falls.
-    </p>
-    <div class="controls">
-      <div><span>Move</span><em><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></em></div>
-      <div><span>Sprint</span><em><kbd>Shift</kbd></em></div>
-      <div><span>Look</span><em><kbd>Mouse</kbd></em></div>
-      <div><span>Jump twice</span><em><kbd>Space</kbd><kbd>Space</kbd></em></div>
-      <div><span>Mine · place</span><em><kbd>LMB</kbd><kbd>RMB</kbd></em></div>
-      <div><span>Build slot</span><em><kbd>1</kbd>–<kbd>7</kbd></em></div>
-      <div><span>Light beacon</span><em><kbd>E</kbd></em></div>
-      <div><span>Pause · mute</span><em><kbd>Esc</kbd><kbd>M</kbd></em></div>
+    <div class="hotbar-wrap">
+      <div class="hotbar__label" id="hotbar-label">Build slots · 1-7</div>
+      <div class="hotbar" id="hotbar" role="toolbar" aria-label="Build slots"></div>
     </div>
-    <div class="poster__actions">
-      <button class="btn" id="play-btn" type="button">Hold the keep</button>
-      <span class="poster__best">Best integrity held: <b id="best-value">--</b></span>
-    </div>
-  </div>
-</section>
 
-<section class="screen screen--pause hidden" id="screen-pause">
-  <div class="end-card">
-    <span class="win-mark" aria-hidden="true">II</span>
-    <span class="end-card__kicker">Paused</span>
-    <h2>The keep waits</h2>
-    <p>The clock stops while you think. The island will still be crumbling when you return.</p>
-    <div class="poster__actions">
-      <button class="btn" id="resume-btn" type="button">Back to the keep</button>
-      <button class="btn btn--ghost" id="pause-restart" type="button">Start over</button>
+    <div class="card hint" id="hint">
+      <div class="hint__row"><kbd>WASD</kbd> move · <kbd>Mouse</kbd> look · <kbd>Space</kbd> jump ×2</div>
+      <div class="hint__row"><kbd>LMB</kbd> mine · <kbd>RMB</kbd> place · <kbd>1-7</kbd> blocks</div>
+      <div class="hint__row"><kbd>E</kbd> beacon · <kbd>Esc</kbd> pause · <kbd>M</kbd> mute</div>
     </div>
-  </div>
-</section>
 
-<section class="screen screen--end hidden" id="screen-end">
-  <div class="end-card">
-    <span class="win-mark" id="end-mark" aria-hidden="true">*</span>
-    <span class="end-card__kicker" id="end-kicker">Run over</span>
-    <h2 id="end-title">The keep fell</h2>
-    <p id="end-text">The last turf slipped into the void.</p>
-    <div class="end-card__stats">
-      <div class="end-stat"><strong id="end-integrity">0%</strong><span>Integrity</span></div>
-      <div class="end-stat"><strong id="end-time">0:00</strong><span>Time aloft</span></div>
-      <div class="end-stat"><strong id="end-embers">0/3</strong><span>Embers</span></div>
-    </div>
-    <div class="poster__actions">
-      <button class="btn" id="restart-btn" type="button">Rebuild the keep</button>
-      <span class="poster__best">Best integrity held: <b id="end-best">--</b></span>
-    </div>
-  </div>
-</section>
+    <canvas class="held" id="held" width="560" height="560" aria-hidden="true"></canvas>
+  </main>
 
-<noscript><p class="noscript">SKYFALL KEEP needs JavaScript and WebGL to run.</p></noscript>
-<script type="module" src="./src/main.js"></script>
+  <section class="screen" id="screen-title">
+    <div class="poster">
+      <span class="poster__kicker">A skyblock keep in the void</span>
+      <h1>SKYFALL<span>KEEP</span></h1>
+      <p class="poster__lede">
+        Your island is coming apart. Edge blocks crack <b>orange</b>, hold for a breath, then drop.
+        Mine the three <b>embers</b> on the middle isle, bridge across the gap, and light the
+        <b>golden beacon</b> before the last turf falls.
+      </p>
+      <div class="controls">
+        <div><span>Move</span><em><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></em></div>
+        <div><span>Sprint</span><em><kbd>Shift</kbd></em></div>
+        <div><span>Look</span><em><kbd>Mouse</kbd></em></div>
+        <div><span>Jump twice</span><em><kbd>Space</kbd><kbd>Space</kbd></em></div>
+        <div><span>Mine · place</span><em><kbd>LMB</kbd><kbd>RMB</kbd></em></div>
+        <div><span>Build slot</span><em><kbd>1</kbd>–<kbd>7</kbd></em></div>
+        <div><span>Light beacon</span><em><kbd>E</kbd></em></div>
+        <div><span>Pause · mute</span><em><kbd>Esc</kbd><kbd>M</kbd></em></div>
+      </div>
+      <div class="poster__actions">
+        <button class="btn" id="play-btn" type="button">Hold the keep</button>
+        <span class="poster__best">Best integrity held: <b id="best-value">--</b></span>
+      </div>
+    </div>
+  </section>
+
+  <section class="screen screen--pause hidden" id="screen-pause">
+    <div class="end-card">
+      <span class="win-mark" aria-hidden="true">II</span>
+      <span class="end-card__kicker">Paused</span>
+      <h2>The keep waits</h2>
+      <p>The clock stops while you think. The island will still be crumbling when you return.</p>
+      <div class="poster__actions">
+        <button class="btn" id="resume-btn" type="button">Back to the keep</button>
+        <button class="btn btn--ghost" id="pause-restart" type="button">Start over</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="screen screen--end hidden" id="screen-end">
+    <div class="end-card">
+      <span class="win-mark" id="end-mark" aria-hidden="true">*</span>
+      <span class="end-card__kicker" id="end-kicker">Run over</span>
+      <h2 id="end-title">The keep fell</h2>
+      <p id="end-text">The last turf slipped into the void.</p>
+      <div class="end-card__stats">
+        <div class="end-stat"><strong id="end-integrity">0%</strong><span>Integrity</span></div>
+        <div class="end-stat"><strong id="end-time">0:00</strong><span>Time aloft</span></div>
+        <div class="end-stat"><strong id="end-embers">0/3</strong><span>Embers</span></div>
+      </div>
+      <div class="poster__actions">
+        <button class="btn" id="restart-btn" type="button">Rebuild the keep</button>
+        <span class="poster__best">Best integrity held: <b id="end-best">--</b></span>
+      </div>
+    </div>
+  </section>
+
+  <noscript><p class="noscript">SKYFALL KEEP needs JavaScript and WebGL to run.</p></noscript>
+  <script type="module" src="./src/main.js"></script>
 </body>
 </html>

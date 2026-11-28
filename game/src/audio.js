@@ -1,6 +1,10 @@
-// Every sound is synthesised, no files: a short noise burst for a pickaxe, a wooden knock for a
-// placed block, a two-tone chime for an ember, a falling sweep for a collapse. The audio context is
-// created on the Play gesture because browsers refuse to start it before a user interaction.
+// All sound is generated live with WebAudio; the hand-in ships no audio files. A filtered noise
+// burst covers the pickaxe and debris, short pitched blips cover chimes and refusals, and a couple
+// of falling sweeps carry a collapse and the void. The context is created on the Play gesture
+// because browsers keep audio suspended until the player interacts.
+
+const MASTER_GAIN = 0.22;
+const SILENT_GAIN = 0;
 
 export class Sfx {
   constructor() {
@@ -10,23 +14,28 @@ export class Sfx {
     this.muted = false;
   }
 
+  /** Create or resume the context. Safe to call on every Play; it does nothing after the first. */
   unlock() {
     if (this.ctx) {
       if (this.ctx.state === 'suspended') this.ctx.resume();
       return;
     }
-    const Ctor = window.AudioContext || window.webkitAudioContext;
-    if (!Ctor) return;
+
+    const AudioCtor = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtor) return;
     try {
-      this.ctx = new Ctor();
+      this.ctx = new AudioCtor();
     } catch {
-      // Audio is a garnish: a browser that refuses a context still gets a playable game.
+      // No audio is a garnish lost, not a game lost.
       this.ctx = null;
       return;
     }
+
     this.master = this.ctx.createGain();
-    this.master.gain.value = 0.22;
-    // A gentle ceiling keeps a collapse plus a place plus three embers from clipping.
+    this.master.gain.value = MASTER_GAIN;
+
+    // The limiter is the ceiling that keeps a collapse, a placement and an ember chime from
+    // stacking into a clip.
     const limiter = this.ctx.createDynamicsCompressor();
     limiter.threshold.value = -10;
     limiter.knee.value = 8;
@@ -35,53 +44,63 @@ export class Sfx {
     limiter.release.value = 0.18;
     this.master.connect(limiter).connect(this.ctx.destination);
 
-    // One second of white noise, reused by every impact, so no sound allocates a buffer.
-    const length = Math.floor(this.ctx.sampleRate);
-    this.noiseBuffer = this.ctx.createBuffer(1, length, this.ctx.sampleRate);
-    const data = this.noiseBuffer.getChannelData(0);
-    for (let i = 0; i < length; i += 1) data[i] = Math.random() * 2 - 1;
+    // One second of noise, built once and reused by every impact so no sound allocates a buffer.
+    const frames = Math.floor(this.ctx.sampleRate);
+    this.noiseBuffer = this.ctx.createBuffer(1, frames, this.ctx.sampleRate);
+    const samples = this.noiseBuffer.getChannelData(0);
+    for (let i = 0; i < frames; i += 1) samples[i] = Math.random() * 2 - 1;
   }
 
   toggleMute() {
     this.muted = !this.muted;
-    if (this.master) this.master.gain.value = this.muted ? 0 : 0.22;
+    if (this.master) {
+      this.master.gain.value = this.muted ? SILENT_GAIN : MASTER_GAIN;
+    }
     return this.muted;
   }
 
-  /** A filtered noise burst: the pickaxe bite and the debris scatter. */
-  noise(duration = 0.09, freq = 1400, gain = 0.5, type = 'bandpass') {
-    if (!this.ctx || this.muted) return;
+  /** A filtered burst of noise: the pickaxe bite, a landing knock, the debris scatter. */
+  noise(duration = 0.09, frequency = 1400, gain = 0.5, filterType = 'bandpass') {
+    if (!this.ctx || this.muted || !this.noiseBuffer) return;
     const ctx = this.ctx;
-    if (!this.noiseBuffer) return;
-    const src = ctx.createBufferSource();
-    src.buffer = this.noiseBuffer;
+    const now = ctx.currentTime;
+
+    const source = ctx.createBufferSource();
+    source.buffer = this.noiseBuffer;
+
     const filter = ctx.createBiquadFilter();
-    filter.type = type;
-    filter.frequency.value = freq;
+    filter.type = filterType;
+    filter.frequency.value = frequency;
     filter.Q.value = 1.1;
-    const env = ctx.createGain();
-    env.gain.setValueAtTime(gain, ctx.currentTime);
-    env.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
-    src.connect(filter).connect(env).connect(this.master);
-    src.start(ctx.currentTime, Math.random() * 0.5, duration + 0.02);
+
+    const envelope = ctx.createGain();
+    envelope.gain.setValueAtTime(gain, now);
+    envelope.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+    source.connect(filter).connect(envelope).connect(this.master);
+    source.start(now, Math.random() * 0.5, duration + 0.02);
   }
 
-  /** A pitched blip with an optional slide, used for chimes and the void fall. */
-  tone(freq, duration = 0.18, gain = 0.4, slide = 0, type = 'sine', delay = 0) {
+  /** A pitched blip, optionally sliding, used for every chime and sweep in the game. */
+  tone(frequency, duration = 0.18, gain = 0.4, slide = 0, wave = 'sine', delay = 0) {
     if (!this.ctx || this.muted) return;
     const ctx = this.ctx;
-    const at = ctx.currentTime + delay;
+    const start = ctx.currentTime + delay;
+
     const osc = ctx.createOscillator();
-    const env = ctx.createGain();
-    osc.type = type;
-    osc.frequency.setValueAtTime(freq, at);
-    if (slide !== 0) osc.frequency.exponentialRampToValueAtTime(Math.max(30, freq + slide), at + duration);
-    env.gain.setValueAtTime(0.0001, at);
-    env.gain.exponentialRampToValueAtTime(gain, at + 0.012);
-    env.gain.exponentialRampToValueAtTime(0.0001, at + duration);
-    osc.connect(env).connect(this.master);
-    osc.start(at);
-    osc.stop(at + duration + 0.02);
+    const envelope = ctx.createGain();
+    osc.type = wave;
+    osc.frequency.setValueAtTime(frequency, start);
+    if (slide !== 0) {
+      osc.frequency.exponentialRampToValueAtTime(Math.max(30, frequency + slide), start + duration);
+    }
+    envelope.gain.setValueAtTime(0.0001, start);
+    envelope.gain.exponentialRampToValueAtTime(gain, start + 0.012);
+    envelope.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+
+    osc.connect(envelope).connect(this.master);
+    osc.start(start);
+    osc.stop(start + duration + 0.02);
   }
 
   mine(stage = 0) {
@@ -110,7 +129,7 @@ export class Sfx {
     this.tone(990, 0.3, 0.18, 0, 'sine', 0.09);
   }
 
-  /** Gold rings: a bright strike that is heavier and higher than the stone knock. */
+  /** Gold rings brighter and heavier than turf: a high strike and two chimes over it. */
   gold() {
     this.noise(0.1, 2100, 0.3, 'bandpass');
     this.tone(880, 0.24, 0.2, 120, 'triangle');
@@ -127,7 +146,9 @@ export class Sfx {
   }
 
   win() {
-    [523, 659, 784, 1046].forEach((f, i) => this.tone(f, 0.5, 0.22, 0, 'sine', i * 0.13));
+    [523, 659, 784, 1046].forEach((frequency, step) => {
+      this.tone(frequency, 0.5, 0.22, 0, 'sine', step * 0.13);
+    });
   }
 
   lose() {

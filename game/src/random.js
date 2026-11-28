@@ -1,86 +1,105 @@
-// Deterministic randomness. A run's world, the crumble order and the cloud field all come from
-// one seed, so a screenshot query with ?seed=7 stages the same keep every time.
+// Seeded randomness for the whole game. One seed drives the keep's terrain, the order the rim
+// crumbles in and the cloud field, so a repeated seed (or a screenshot URL) stages the same world.
 
+/**
+ * FNV-1a over UTF-16 code units. Only ever used to turn a seed word or a stream name into a
+ * 32-bit number, so the exact hash constant matters but the width does not.
+ */
 export function hashSeed(text) {
-  let h = 2166136261 >>> 0;
-  const s = String(text);
-  for (let i = 0; i < s.length; i += 1) {
-    h ^= s.charCodeAt(i);
-    h = Math.imul(h, 16777619) >>> 0;
+  const input = String(text);
+  let digest = 2166136261 >>> 0;
+  for (let index = 0; index < input.length; index += 1) {
+    digest = Math.imul(digest ^ input.charCodeAt(index), 16777619) >>> 0;
   }
-  return h >>> 0;
+  return digest >>> 0;
 }
 
 /**
- * A ?seed= value: a positive integer keeps its number (so ?seed=7 is the screenshot keep), while
- * any other text is hashed into a seed — ?seed=glasskeep is a shareable, stable world.
+ * Turn a ?seed= value into a number. Whole positive numbers are kept as they are — ?seed=7 is the
+ * keep in every screenshot — and anything else is hashed, so ?seed=glasskeep is a shareable world
+ * that rebuilds identically every time.
  */
 export function parseSeed(value, fallback = 7) {
-  if (value === null || value === undefined || value === '') return fallback;
+  if (value === undefined || value === null || value === '') return fallback;
   const numeric = Number(value);
   if (Number.isFinite(numeric) && numeric > 0) return Math.floor(numeric);
   return hashSeed(String(value).trim()) || fallback;
 }
 
-/** Mulberry32: a small, fast, seedable generator returning floats in [0, 1). */
+/**
+ * Mulberry32. A 32-bit state stepping through one multiply, with a few conveniences hung off the
+ * returned function: range() for floats, int() for inclusive integers, pick() and chance().
+ */
 export function makeRng(seed) {
-  let a = seed >>> 0;
+  let state = seed >>> 0;
+
   const next = () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    state = (state + 0x6d2b79f5) >>> 0;
+    let mixed = state;
+    mixed = Math.imul(mixed ^ (mixed >>> 15), mixed | 1);
+    mixed ^= mixed + Math.imul(mixed ^ (mixed >>> 7), mixed | 61);
+    return ((mixed ^ (mixed >>> 14)) >>> 0) / 4294967296;
   };
+
   next.range = (lo, hi) => lo + next() * (hi - lo);
   next.int = (lo, hi) => Math.floor(lo + next() * (hi - lo + 1));
-  next.pick = (list) => (list.length ? list[Math.floor(next() * list.length) % list.length] : undefined);
-  next.chance = (p) => next() < p;
+  next.pick = (list) => (list.length > 0
+    ? list[Math.floor(next() * list.length) % list.length]
+    : undefined);
+  next.chance = (probability) => next() < probability;
   return next;
 }
 
 /**
- * A named side stream: `forkRng(seed, 'mine')` is stable for a seed and a purpose, and drawing
- * numbers from it never shifts the world's own sequence. One seed still rebuilds one keep.
+ * A side stream named for its job: forkRng(seed, 'mine') draws from its own sequence, so adding a
+ * feature that needs random numbers never shifts the terrain a seed already produces.
  */
 export function forkRng(seed, label) {
   return makeRng((seed ^ hashSeed(label)) >>> 0);
 }
 
-/** Smooth 2D value noise built on a fixed hash, good enough for an island's ragged outline. */
+/**
+ * Smooth 2D value noise: a shuffled 256-entry table (doubled so lookups never wrap by hand), a
+ * fade curve on the fractional part and a bilinear blend of the four corners. Stable per seed and
+ * plenty for a ragged island outline.
+ */
 export function valueNoise(seed) {
-  const perm = new Uint8Array(512);
   const rng = makeRng(seed);
-  const p = new Uint8Array(256);
-  for (let i = 0; i < 256; i += 1) p[i] = i;
-  for (let i = 255; i > 0; i -= 1) {
-    const j = Math.floor(rng() * (i + 1));
-    const t = p[i];
-    p[i] = p[j];
-    p[j] = t;
+  const base = new Uint8Array(256);
+  for (let index = 0; index < 256; index += 1) base[index] = index;
+  for (let index = 255; index > 0; index -= 1) {
+    const swap = Math.floor(rng() * (index + 1));
+    const held = base[index];
+    base[index] = base[swap];
+    base[swap] = held;
   }
-  for (let i = 0; i < 512; i += 1) perm[i] = p[i & 255];
 
-  const at = (ix, iz) => perm[(perm[ix & 255] + (iz & 255)) & 255] / 255;
+  const perm = new Uint8Array(512);
+  for (let index = 0; index < 512; index += 1) perm[index] = base[index & 255];
+
+  const corner = (ix, iz) => perm[(perm[ix & 255] + (iz & 255)) & 255] / 255;
   const fade = (t) => t * t * (3 - 2 * t);
-  const lerp = (a, b, t) => a + (b - a) * t;
+  const mix = (a, b, t) => a + (b - a) * t;
 
   return (x, z) => {
     const x0 = Math.floor(x);
     const z0 = Math.floor(z);
     const fx = fade(x - x0);
     const fz = fade(z - z0);
-    return lerp(lerp(at(x0, z0), at(x0 + 1, z0), fx), lerp(at(x0, z0 + 1), at(x0 + 1, z0 + 1), fx), fz);
+    const top = mix(corner(x0, z0), corner(x0 + 1, z0), fx);
+    const bottom = mix(corner(x0, z0 + 1), corner(x0 + 1, z0 + 1), fx);
+    return mix(top, bottom, fz);
   };
 }
 
 /**
- * Three octaves of value noise, centred on zero: [-1, 1] rather than [0, 1]. The small third
- * octave is what stops an island's edge from reading as a few smooth arcs at screenshot size.
+ * Three octaves of the noise above, rescaled to [-1, 1]. The small high-frequency octave keeps a
+ * coastline from looking like three smooth arcs when it is only a few pixels wide.
  */
 export function fbm2(noise, x, z) {
-  const a = noise(x, z);
-  const b = noise(x * 2.7 + 13.1, z * 2.7 - 7.7);
-  const c = noise(x * 6.1 - 3.4, z * 6.1 + 21.3);
-  return Math.max(-1, Math.min(1, ((a * 0.58 + b * 0.29 + c * 0.13) * 2 - 1)));
+  const coarse = noise(x, z);
+  const middle = noise(x * 2.7 + 13.1, z * 2.7 - 7.7);
+  const fine = noise(x * 6.1 - 3.4, z * 6.1 + 21.3);
+  const summed = (coarse * 0.58 + middle * 0.29 + fine * 0.13) * 2 - 1;
+  return Math.max(-1, Math.min(1, summed));
 }

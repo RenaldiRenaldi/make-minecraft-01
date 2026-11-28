@@ -1,6 +1,22 @@
 [
-  { "name": "1-mine.jpg", "query": "?shot=mine&seed=7", "quality": 90 },
-  { "name": "2-build.jpg", "query": "?shot=build&seed=7", "quality": 92 },
-  { "name": "3-start.jpg", "query": "?shot=start&seed=7", "quality": 92 },
-  { "name": "4-end.jpg", "query": "?shot=end&seed=7", "quality": 94 }
+  {
+    "name": "1-mine.jpg",
+    "query": "?shot=mine&seed=7",
+    "quality": 90
+  },
+  {
+    "name": "2-build.jpg",
+    "query": "?shot=build&seed=7",
+    "quality": 92
+  },
+  {
+    "name": "3-start.jpg",
+    "query": "?shot=start&seed=7",
+    "quality": 92
+  },
+  {
+    "name": "4-end.jpg",
+    "query": "?shot=end&seed=7",
+    "quality": 94
+  }
 ]

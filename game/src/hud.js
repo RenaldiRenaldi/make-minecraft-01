@@ -1,225 +1,219 @@
-// The interface of SKYFALL KEEP: every panel the player reads is assembled here out of DOM nodes,
-// with the block icons and the held pickaxe painted from the same procedural atlas the world uses,
-// so the overlay always looks like it belongs to that sky.
+// SKYFALL KEEP's interface lives here: the cards, the pips, the captions and the two painted
+// canvases. index.html carries the layout, this module fills it in, flips the state classes and
+// runs the title, pause and end screens.
 //
-// Two rules keep the loop cheap. First, update() is a diff: it remembers the last value it wrote
-// to each field and only touches the DOM when the value actually moved, because most of the HUD is
-// still text even at sixty frames a second. Second, the isometric blocks are expensive to paint
-// (three clipped tiles per icon) and never change for a given block, so they are memoised.
-//
-// The panels are laid out once, in index.html; this file fills them, swaps their state classes and
-// owns the four screens (title, play, pause, end) the game switches between.
+// The frame is kept cheap twice over. Every write goes through a small memo, so a label that has
+// not moved does not touch the DOM at all. And the seven isometric block icons — the only expensive
+// thing on the bar — are painted once when the bar is built, because their art never changes; only
+// the counts over them do.
 
 import { BLOCKS, CRUMBLE, HOTBAR } from './config.js';
 
-/** One DOM lookup helper; returns null so a missing node can never throw mid-frame. */
-const byId = (id) => document.getElementById(id);
+/** Looking an id up is allowed to fail: a missing decoration must never break a frame. */
+const node = (id) => document.getElementById(id);
 
-/** True when a node exists; used to keep the optional decorations optional. */
-const has = (node) => Boolean(node);
+/** True when the node exists; used before every optional write. */
+const there = (n) => Boolean(n);
 
-const pad2 = (n) => String(n).padStart(2, '0');
+/** Zero-padded number for the clock. */
+const pad = (n) => String(n).padStart(2, '0');
 
-/** Seconds as m:ss. A run never gets near an hour, so two fields are enough. */
+/** Seconds as m:ss — a run never reaches an hour, so two fields are enough. */
 export function formatClock(seconds) {
   const total = Math.max(0, Math.floor(Number.isFinite(seconds) ? seconds : 0));
-  return `${Math.floor(total / 60)}:${pad2(total % 60)}`;
+  return `${Math.floor(total / 60)}:${pad(total % 60)}`;
 }
 
 /**
- * Paint one block as a small isometric cube: a top diamond, a shadowed left face and a lit right
- * face, each mapped from the atlas tile via an affine transform clipped to the face. Returns a
- * fresh canvas so callers may keep or append it without disturbing anyone else's copy.
+ * One block as a little cube seen from the corner: a lozenge on top, a shaded cheek on the left and
+ * a lit one on the right. Each cheek carries a squeezed copy of its atlas tile, clipped to the
+ * parallelogram. The result is a fresh canvas, safe for the caller to keep.
  */
 export function isoBlock(atlas, id, size = 96) {
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
-  const ctx = canvas.getContext('2d');
-  paintIsoBlock(ctx, atlas, id, size);
+  stampBlock(canvas.getContext('2d'), atlas, id, size);
   return canvas;
 }
 
 /**
- * The actual painting, shared by the exported block painter and the held-item canvas. Kept apart
- * from isoBlock so the held item can reuse one canvas and redraw into it on a slot change.
+ * The cube painter, taking a context instead of making a canvas, so the held-item stamp can reuse it
+ * whenever the selected slot changes.
  */
-function paintIsoBlock(ctx, atlas, id, size) {
+function stampBlock(ctx, atlas, id, size) {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, size, size);
-  const def = BLOCKS[id];
-  if (!def || !atlas || !atlas.tiles) return;
+
+  const block = BLOCKS[id];
+  if (!block || !atlas || !atlas.tiles) return;
   ctx.imageSmoothingEnabled = false;
 
-  const cx = size * 0.5;
-  const halfW = size * 0.39;
-  const rise = halfW * 0.5; // how far the diamond's far corner sits above the near one
-  const top = size * 0.06;
-  const wall = size * 0.34;
+  const unit = (n) => size * n;
+  const mid = unit(0.5);
+  const wing = unit(0.39);
+  const slant = wing * 0.5; // rise from the near corner of the top face to its far one
+  const lip = unit(0.06);
+  const drop = unit(0.34);
 
-  // Each face is a parallelogram: p0 is the origin, p1 the first edge, p3 the second edge, and the
-  // atlas tile is squeezed into that unit square by setTransform.
-  const faces = [
+  // A face is the parallelogram p0 + u·s + v·t over [0,1]², with its tile mapped in by an affine
+  // transform and the path clipped to the same shape.
+  const cheeks = [
     {
-      tile: def.top,
-      p0: [cx - halfW, top + rise],
-      u: [halfW, -rise],
-      v: [halfW, rise],
-      shade: 0,
+      tile: block.top,
+      at: [mid - wing, lip + slant],
+      right: [wing, -slant],
+      down: [wing, slant],
+      tint: 0,
+      ink: false,
     },
     {
-      tile: def.side,
-      p0: [cx - halfW, top + rise],
-      u: [halfW, rise],
-      v: [0, wall],
-      shade: 0.22,
-      dark: true,
+      tile: block.side,
+      at: [mid - wing, lip + slant],
+      right: [wing, slant],
+      down: [0, drop],
+      tint: 0.22,
+      ink: true,
     },
     {
-      tile: def.side,
-      p0: [cx, top + rise * 2],
-      u: [halfW, -rise],
-      v: [0, wall],
-      shade: 0.06,
-      dark: false,
+      tile: block.side,
+      at: [mid, lip + slant * 2],
+      right: [wing, -slant],
+      down: [0, drop],
+      tint: 0.06,
+      ink: false,
     },
   ];
 
-  for (const face of faces) {
-    const img = atlas.tiles[face.tile];
-    if (!img) continue;
-    const [x0, y0] = face.p0;
+  for (const cheek of cheeks) {
+    const tile = atlas.tiles[cheek.tile];
+    if (!tile) continue;
+    const [x, y] = cheek.at;
+    const [u, v] = cheek.right;
+    const [w, z] = cheek.down;
+
     ctx.save();
     ctx.beginPath();
-    ctx.moveTo(x0, y0);
-    ctx.lineTo(x0 + face.u[0], y0 + face.u[1]);
-    ctx.lineTo(x0 + face.u[0] + face.v[0], y0 + face.u[1] + face.v[1]);
-    ctx.lineTo(x0 + face.v[0], y0 + face.v[1]);
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + u, y + v);
+    ctx.lineTo(x + u + w, y + v + z);
+    ctx.lineTo(x + w, y + z);
     ctx.closePath();
     ctx.clip();
-    ctx.setTransform(face.u[0], face.u[1], face.v[0], face.v[1], x0, y0);
-    ctx.drawImage(img, 0, 0, 32, 32, 0, 0, 1, 1);
+    ctx.setTransform(u, v, w, z, x, y);
+    ctx.drawImage(tile, 0, 0, 32, 32, 0, 0, 1, 1);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = face.dark
-      ? `rgba(4,10,16,${face.shade})`
-      : `rgba(255,248,232,${face.shade})`;
+    ctx.fillStyle = cheek.ink
+      ? `rgba(4,10,16,${cheek.tint})`
+      : `rgba(255,248,232,${cheek.tint})`;
     ctx.fillRect(0, 0, size, size);
     ctx.restore();
   }
 
-  // A warm halo for the two glowing kinds. Without it an ember at hotbar size is just an amber
-  // square, and the player cannot tell the collectible from the turf at a glance.
-  if (def.glow) {
+  // Embers and ore get a warm halo; without it, at bar size, an ember reads as a plain amber
+  // square next to the turf.
+  if (block.glow) {
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    const glow = ctx.createRadialGradient(cx, size * 0.5, size * 0.05, cx, size * 0.5, size * 0.5);
-    glow.addColorStop(0, 'rgba(255,190,110,0.34)');
-    glow.addColorStop(1, 'rgba(255,140,60,0)');
-    ctx.fillStyle = glow;
+    const halo = ctx.createRadialGradient(mid, unit(0.5), unit(0.05), mid, unit(0.5), unit(0.5));
+    halo.addColorStop(0, 'rgba(255,190,110,0.34)');
+    halo.addColorStop(1, 'rgba(255,140,60,0)');
+    ctx.fillStyle = halo;
     ctx.fillRect(0, 0, size, size);
     ctx.restore();
   }
 }
 
-/** Integrity tiers, in the order the HUD names them. */
-function tierOf(pct) {
+/** The three integrity bands, split where the sky splits. */
+function bandOf(pct) {
   if (pct < CRUMBLE.danger) return 'crit';
   if (pct < CRUMBLE.duskAt) return 'warn';
   return 'good';
 }
 
-const TIER_LABEL = {
-  good: 'Holding',
-  warn: 'Failing',
-  crit: 'Breaking up',
-};
-
-/** Plain-language status the player can act on, shown under the integrity bar. */
-const TIER_NOTE = {
+const BAND_LABEL = { good: 'Holding', warn: 'Failing', crit: 'Breaking up' };
+const BAND_NOTE = {
   good: 'The keep is holding',
   warn: 'Repair the rim with blocks',
   crit: 'The keep is coming apart',
 };
 
+/** Every node the HUD talks to, by the name this file calls it. */
+const NODE_IDS = {
+  panel: 'integrity',
+  value: 'integrity-value',
+  fill: 'integrity-fill',
+  bar: 'integrity-bar',
+  status: 'integrity-status',
+  cells: 'integrity-cells',
+  front: 'front-count',
+  nextIn: 'collapse-time',
+  nextFill: 'collapse-fill',
+  beacon: 'beacon-count',
+  beaconValue: 'beacon-count-value',
+  beaconNote: 'beacon-note',
+  time: 'stat-time',
+  fallen: 'stat-fallen',
+  repaired: 'stat-repaired',
+  gold: 'gold-count',
+  hotbar: 'hotbar',
+  hotbarLabel: 'hotbar-label',
+  hint: 'hint',
+  prompt: 'prompt',
+  banner: 'banner',
+  toasts: 'toasts',
+  crosshair: 'crosshair',
+  held: 'held',
+  danger: 'danger',
+  flash: 'flash',
+  title: 'screen-title',
+  pause: 'screen-pause',
+  end: 'screen-end',
+  best: 'best-value',
+  endBest: 'end-best',
+  endMark: 'end-mark',
+  endKicker: 'end-kicker',
+  endTitle: 'end-title',
+  endText: 'end-text',
+  endIntegrity: 'end-integrity',
+  endTime: 'end-time',
+  endEmbers: 'end-embers',
+};
+
 export class Hud {
   constructor(atlas) {
     this.atlas = atlas;
-    this.el = {
-      // Integrity and the crumble clock.
-      panel: byId('integrity'),
-      value: byId('integrity-value'),
-      fill: byId('integrity-fill'),
-      bar: byId('integrity-bar'),
-      status: byId('integrity-status'),
-      cells: byId('integrity-cells'),
-      front: byId('front-count'),
-      nextIn: byId('collapse-time'),
-      nextFill: byId('collapse-fill'),
-      // The goal: embers and the beacon.
-      beacon: byId('beacon-count'),
-      beaconValue: byId('beacon-count-value'),
-      beaconNote: byId('beacon-note'),
-      embers: Array.from(document.querySelectorAll('[data-ember]')),
-      // Run counters.
-      time: byId('stat-time'),
-      fallen: byId('stat-fallen'),
-      repaired: byId('stat-repaired'),
-      gold: byId('gold-count'),
-      // Play furniture.
-      hotbar: byId('hotbar'),
-      hotbarLabel: byId('hotbar-label'),
-      hint: byId('hint'),
-      prompt: byId('prompt'),
-      banner: byId('banner'),
-      toasts: byId('toasts'),
-      crosshair: byId('crosshair'),
-      held: byId('held'),
-      // Screen-wide effects and the four screens.
-      danger: byId('danger'),
-      flash: byId('flash'),
-      title: byId('screen-title'),
-      pause: byId('screen-pause'),
-      end: byId('screen-end'),
-      best: byId('best-value'),
-      endBest: byId('end-best'),
-      endMark: byId('end-mark'),
-      endKicker: byId('end-kicker'),
-      endTitle: byId('end-title'),
-      endText: byId('end-text'),
-      endIntegrity: byId('end-integrity'),
-      endTime: byId('end-time'),
-      endEmbers: byId('end-embers'),
-    };
+    this.el = {};
+    for (const [name, id] of Object.entries(NODE_IDS)) this.el[name] = node(id);
+    this.el.embers = Array.from(document.querySelectorAll('[data-ember]'));
 
-    /** The last value written per field, so update() can skip unchanged DOM work. */
-    this.shown = {};
-    /** Hotbar slots, in key order, with the count node kept beside its block id. */
-    this.slots = [];
+    /** Last value written per field, so update() can skip unchanged writes. */
+    this.memo = {};
+    /** Hotbar buttons, each with the count node it owns. */
+    this.cells = [];
     this.bannerTimer = 0;
     this.swingTimer = 0;
-    /** Staged shots mute the transient notes so a capture catches no half-faded toast. */
+    /** Staged captures raise this so a fading toast never lands in a screenshot. */
     this.silent = false;
-    /** The one canvas the held block is painted into; repainted only on a slot change. */
-    this.heldBlock = document.createElement('canvas');
-    this.heldBlock.width = 240;
-    this.heldBlock.height = 240;
+    /** The selected block is painted into this small canvas once per slot change. */
+    this.cache = document.createElement('canvas');
+    this.cache.width = 240;
+    this.cache.height = 240;
 
-    this.fillHotbar();
-    this.paintHeld(HOTBAR[0]);
+    this.buildBar();
+    this.paintCache(HOTBAR[0]);
   }
 
-  /**
-   * Seven slots, each a key cap, a block icon and a count. The icon is the expensive part, so it
-   * is painted once here and never again: the hotbar contents never change, only their counts.
-   */
-  fillHotbar() {
-    if (!has(this.el.hotbar)) return;
-    const frag = document.createDocumentFragment();
+  /** Build the seven slots once: key cap, cube icon, count. Only counts move afterwards. */
+  buildBar() {
+    if (!there(this.el.hotbar)) return;
+    const batch = document.createDocumentFragment();
+
     HOTBAR.forEach((id, index) => {
-      const slot = document.createElement('div');
-      slot.className = 'slot';
-      slot.setAttribute('role', 'button');
-      slot.setAttribute('aria-label', `${index + 1}: ${BLOCKS[id].name}`);
+      const cell = document.createElement('div');
+      cell.className = 'slot';
+      cell.setAttribute('role', 'button');
+      cell.setAttribute('aria-label', `${index + 1}: ${BLOCKS[id].name}`);
 
       const cap = document.createElement('span');
       cap.className = 'slot__key';
@@ -232,197 +226,188 @@ export class Hud {
       count.className = 'slot__count';
       count.textContent = '0';
 
-      slot.append(cap, icon, count);
-      frag.append(slot);
-      this.slots.push({ id, node: slot, count });
+      cell.append(cap, icon, count);
+      batch.append(cell);
+      this.cells.push({ id, node: cell, count });
     });
-    this.el.hotbar.append(frag);
+
+    this.el.hotbar.append(batch);
   }
 
-  /** Repaint the small held-block stamp; called only when the selected slot changes. */
-  paintHeld(id) {
-    const ctx = this.heldBlock.getContext('2d');
-    paintIsoBlock(ctx, this.atlas, id, this.heldBlock.width);
+  /** Repaint the held-block stamp into its cache canvas. */
+  paintCache(id) {
+    stampBlock(this.cache.getContext('2d'), this.atlas, id, this.cache.width);
   }
 
   /**
-   * The first-person hand: a block in the palm at lower left and a pickaxe across the lower right,
-   * big enough to read as a tool even at 512px wide. Nothing here is a sprite; it is all shapes, so
-   * it stays crisp at any capture size.
+   * The hand: the chosen block low on the left, the pickaxe laid across the lower right. All of it
+   * is shapes rather than sprites, so it stays sharp at any capture size.
    */
   drawHeld(id, mode = 'idle') {
     const canvas = this.el.held;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     const size = canvas.width;
+    const u = (n) => size * n;
+
+    // A rounded slab or band in canvas units. paint is applied just before the fill, matching a
+    // plain fillStyle-then-fill pair.
+    const slab = (x, y, w, h, r, paint) => {
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, r);
+      if (paint !== undefined) ctx.fillStyle = paint;
+      ctx.fill();
+    };
+    const band = (x, y, w, h, paint) => {
+      ctx.fillStyle = paint;
+      ctx.fillRect(x, y, w, h);
+    };
+
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, size, size);
 
-    // The block in hand, low and left, so it frames the pickaxe without competing with it.
+    // The block in hand, low and left: it frames the pickaxe without arguing with it.
     ctx.save();
     ctx.globalAlpha = mode === 'mine' ? 0.55 : 0.95;
-    ctx.drawImage(this.heldBlock, size * 0.02, size * 0.47, size * 0.46, size * 0.46);
+    ctx.drawImage(this.cache, u(0.02), u(0.47), u(0.46), u(0.46));
     ctx.restore();
 
-    // The arm, entering from the bottom-right corner under the fist.
+    // The forearm, entering from the bottom-right corner under the fist.
     ctx.save();
-    ctx.translate(size * 0.775, size * 0.731);
+    ctx.translate(u(0.775), u(0.731));
     ctx.rotate(0.88);
-    ctx.fillStyle = '#b07b55';
-    ctx.beginPath();
-    ctx.roundRect(-size * 0.05, -size * 0.1, size * 0.42, size * 0.2, size * 0.03);
-    ctx.fill();
-    ctx.fillStyle = 'rgba(255,226,196,0.18)';
-    ctx.fillRect(-size * 0.04, -size * 0.1, size * 0.4, size * 0.036);
-    ctx.fillStyle = 'rgba(84,48,28,0.26)';
-    ctx.fillRect(-size * 0.04, size * 0.064, size * 0.4, size * 0.036);
+    slab(-u(0.05), -u(0.1), u(0.42), u(0.2), u(0.03), '#b07b55');
+    band(-u(0.04), -u(0.1), u(0.4), u(0.036), 'rgba(255,226,196,0.18)');
+    band(-u(0.04), u(0.064), u(0.4), u(0.036), 'rgba(84,48,28,0.26)');
     ctx.restore();
 
-    // Everything from the shaft up is drawn in the pickaxe's own tilted frame.
+    // From the shaft up, draw in the pickaxe's own tilted frame.
     ctx.save();
-    ctx.translate(size * 0.06, size * 0.06);
+    ctx.translate(u(0.06), u(0.06));
     ctx.rotate(-0.2);
 
-    // Shaft: warm wood, a lit edge on the left and a shadowed edge on the right.
-    ctx.fillStyle = '#6b4a2b';
-    ctx.beginPath();
-    ctx.roundRect(size * 0.44, size * 0.2, size * 0.125, size * 0.76, size * 0.032);
-    ctx.fill();
-    ctx.fillStyle = 'rgba(255,236,205,0.18)';
-    ctx.fillRect(size * 0.44, size * 0.2, size * 0.036, size * 0.76);
-    ctx.fillStyle = 'rgba(30,16,8,0.26)';
-    ctx.fillRect(size * 0.532, size * 0.2, size * 0.033, size * 0.76);
+    // Shaft: warm wood, lit along its left edge and shadowed along its right.
+    slab(u(0.44), u(0.2), u(0.125), u(0.76), u(0.032), '#6b4a2b');
+    band(u(0.44), u(0.2), u(0.036), u(0.76), 'rgba(255,236,205,0.18)');
+    band(u(0.532), u(0.2), u(0.033), u(0.76), 'rgba(30,16,8,0.26)');
 
-    // Head: a slate crescent with a bright top bevel and a dark underside.
+    // Head: a slate crescent, a bright bevel above and a dark stroke below.
     ctx.fillStyle = '#3f5666';
     ctx.beginPath();
-    ctx.moveTo(size * 0.2, size * 0.2);
-    ctx.quadraticCurveTo(size * 0.52, 0, size * 0.9, size * 0.15);
-    ctx.lineTo(size * 0.83, size * 0.35);
-    ctx.quadraticCurveTo(size * 0.52, size * 0.17, size * 0.27, size * 0.37);
+    ctx.moveTo(u(0.2), u(0.2));
+    ctx.quadraticCurveTo(u(0.52), 0, u(0.9), u(0.15));
+    ctx.lineTo(u(0.83), u(0.35));
+    ctx.quadraticCurveTo(u(0.52), u(0.17), u(0.27), u(0.37));
     ctx.closePath();
     ctx.fill();
+
     ctx.fillStyle = 'rgba(190,220,235,0.35)';
     ctx.beginPath();
-    ctx.moveTo(size * 0.225, size * 0.21);
-    ctx.quadraticCurveTo(size * 0.52, size * 0.035, size * 0.865, size * 0.16);
-    ctx.lineTo(size * 0.83, size * 0.205);
-    ctx.quadraticCurveTo(size * 0.52, size * 0.1, size * 0.255, size * 0.26);
+    ctx.moveTo(u(0.225), u(0.21));
+    ctx.quadraticCurveTo(u(0.52), u(0.035), u(0.865), u(0.16));
+    ctx.lineTo(u(0.83), u(0.205));
+    ctx.quadraticCurveTo(u(0.52), u(0.1), u(0.255), u(0.26));
     ctx.closePath();
     ctx.fill();
+
     ctx.strokeStyle = 'rgba(8,18,26,0.45)';
-    ctx.lineWidth = size * 0.014;
+    ctx.lineWidth = u(0.014);
     ctx.beginPath();
-    ctx.moveTo(size * 0.27, size * 0.37);
-    ctx.quadraticCurveTo(size * 0.52, size * 0.17, size * 0.83, size * 0.35);
+    ctx.moveTo(u(0.27), u(0.37));
+    ctx.quadraticCurveTo(u(0.52), u(0.17), u(0.83), u(0.35));
     ctx.stroke();
 
-    // Fist: palm behind the shaft, then four fingers crossing it, then the thumb over the top.
-    ctx.fillStyle = '#c08a63';
-    ctx.beginPath();
-    ctx.roundRect(size * 0.455, size * 0.685, size * 0.22, size * 0.235, size * 0.03);
-    ctx.fill();
-    ctx.fillStyle = 'rgba(255,226,196,0.2)';
-    ctx.beginPath();
-    ctx.roundRect(size * 0.455, size * 0.685, size * 0.22, size * 0.058, size * 0.026);
-    ctx.fill();
-    ctx.fillStyle = 'rgba(84,48,28,0.24)';
-    ctx.fillRect(size * 0.643, size * 0.695, size * 0.032, size * 0.21);
+    // Fist: palm behind the shaft, four fingers wrapping it, thumb laid on top.
+    slab(u(0.455), u(0.685), u(0.22), u(0.235), u(0.03), '#c08a63');
+    slab(u(0.455), u(0.685), u(0.22), u(0.058), u(0.026), 'rgba(255,226,196,0.2)');
+    band(u(0.643), u(0.695), u(0.032), u(0.21), 'rgba(84,48,28,0.24)');
 
     for (let finger = 0; finger < 4; finger += 1) {
-      const y = size * (0.69 + finger * 0.052);
-      ctx.fillStyle = finger % 2 === 0 ? '#c48f68' : '#bd8760';
-      ctx.beginPath();
-      ctx.roundRect(size * 0.39, y, size * 0.13, size * 0.045, size * 0.015);
-      ctx.fill();
-      ctx.fillStyle = 'rgba(255,226,196,0.2)';
-      ctx.fillRect(size * 0.39, y, size * 0.13, size * 0.008);
-      ctx.fillStyle = 'rgba(84,48,28,0.3)';
-      ctx.fillRect(size * 0.39, y + size * 0.037, size * 0.13, size * 0.008);
+      const y = u(0.69 + finger * 0.052);
+      slab(u(0.39), y, u(0.13), u(0.045), u(0.015), finger % 2 === 0 ? '#c48f68' : '#bd8760');
+      band(u(0.39), y, u(0.13), u(0.008), 'rgba(255,226,196,0.2)');
+      band(u(0.39), y + u(0.037), u(0.13), u(0.008), 'rgba(84,48,28,0.3)');
     }
 
-    ctx.fillStyle = '#cb9871';
-    ctx.beginPath();
-    ctx.roundRect(size * 0.375, size * 0.628, size * 0.16, size * 0.062, size * 0.022);
-    ctx.fill();
-    ctx.fillStyle = 'rgba(84,48,28,0.3)';
-    ctx.fillRect(size * 0.375, size * 0.681, size * 0.16, size * 0.009);
+    slab(u(0.375), u(0.628), u(0.16), u(0.062), u(0.022), '#cb9871');
+    band(u(0.375), u(0.681), u(0.16), u(0.009), 'rgba(84,48,28,0.3)');
     ctx.restore();
   }
 
-  /** Kick the held item; the CSS animation does the travel, this resets it so taps repeat. */
+  /** Kick the held item. The class is cleared first so two quick taps animate twice. */
   swing(mode = 'mine') {
     const held = this.el.held;
     if (!held) return;
     held.classList.remove('swing', 'place');
-    // Reading offsetWidth flushes the class change, so two quick swings both animate.
+    // Reading offsetWidth flushes the removal, so back-to-back swings both play.
     void held.offsetWidth;
     held.classList.add(mode === 'place' ? 'place' : 'swing');
     clearTimeout(this.swingTimer);
     this.swingTimer = setTimeout(() => held.classList.remove('swing', 'place'), 150);
   }
 
-  /** Write a field only when it changed. The diff is what keeps the loop free. */
-  set(key, node, value) {
-    if (!node) return;
-    if (this.shown[key] === value) return;
-    this.shown[key] = value;
-    node.textContent = value;
+  /** Write a node's text only when the value actually changed. */
+  set(key, target, value) {
+    if (!target) return;
+    if (this.memo[key] === value) return;
+    this.memo[key] = value;
+    target.textContent = value;
   }
 
   update(state) {
-    // Integrity: the one number that is the whole twist, so it also drives three state classes.
+    // Integrity is the twist, so its number drives a width, an ARIA value and three state classes.
     const pct = Math.max(0, Math.min(100, Math.round(state.integrity)));
-    if (this.shown.pct !== pct) {
-      this.shown.pct = pct;
+    if (this.memo.pct !== pct) {
+      this.memo.pct = pct;
       if (this.el.value) this.el.value.textContent = String(pct);
       if (this.el.fill) this.el.fill.style.width = `${pct}%`;
       if (this.el.bar) this.el.bar.setAttribute('aria-valuenow', String(pct));
-      const tier = tierOf(pct);
-      if (this.shown.tier !== tier) {
-        this.shown.tier = tier;
+
+      const band = bandOf(pct);
+      if (this.memo.band !== band) {
+        this.memo.band = band;
         if (this.el.panel) {
-          this.el.panel.classList.toggle('warn', tier === 'warn');
-          this.el.panel.classList.toggle('crit', tier === 'crit');
+          this.el.panel.classList.toggle('warn', band === 'warn');
+          this.el.panel.classList.toggle('crit', band === 'crit');
         }
         if (this.el.status) {
-          this.el.status.textContent = TIER_LABEL[tier];
-          this.el.status.setAttribute('title', TIER_NOTE[tier]);
+          this.el.status.textContent = BAND_LABEL[band];
+          this.el.status.setAttribute('title', BAND_NOTE[band]);
         }
       }
     }
 
-    // Cells left are counted exactly, while the percentage is rounded: both are shown, so the
-    // exact pair needs its own diff or it would lag behind whenever the rounding holds still.
+    // Cells are exact while the percentage is rounded, so the pair needs its own memo or it would
+    // stop updating whenever the rounding stood still.
     this.set('cells', this.el.cells, `${state.cells} / ${state.totalCells}`);
 
-    // How many edge blocks are marked, and how long until the next one is.
-    const edgeCount = `${state.front} edge${state.front === 1 ? '' : 's'}`;
-    this.set('edges', this.el.front, edgeCount);
+    // The live front and the countdown to the next mark.
+    const edgeText = `${state.front} edge${state.front === 1 ? '' : 's'}`;
+    this.set('edges', this.el.front, edgeText);
 
-    const seconds = `${Math.max(0, state.nextIn).toFixed(1)}s`;
-    this.set('nextIn', this.el.nextIn, seconds);
+    const countdown = `${Math.max(0, state.nextIn).toFixed(1)}s`;
+    this.set('nextIn', this.el.nextIn, countdown);
 
-    // The countdown bar drains continuously, not in tenths, so it is measured separately.
-    const span = Math.max(0.01, state.gap);
-    const drained = Math.round(Math.min(100, Math.max(0, (1 - state.nextIn / span) * 100)));
-    if (this.shown.drained !== drained) {
-      this.shown.drained = drained;
+    // The countdown track drains continuously, so it is measured rather than keyed to tenths.
+    const gap = Math.max(0.01, state.gap);
+    const drained = Math.round(Math.min(100, Math.max(0, (1 - state.nextIn / gap) * 100)));
+    if (this.memo.drained !== drained) {
+      this.memo.drained = drained;
       if (this.el.nextFill) this.el.nextFill.style.width = `${drained}%`;
     }
 
-    // The goal readout: blocks to the beacon, or LIT once it is behind you.
-    const near = state.beaconDistance <= 0;
+    // The objective: blocks left to the beacon, or LIT once it is behind you.
+    const lit = state.beaconDistance <= 0;
     const charged = state.embers >= state.maxEmbers;
-    const goalKey = `${state.beaconDistance}|${state.embers}`;
-    if (this.shown.goal !== goalKey) {
-      this.shown.goal = goalKey;
+    const goal = `${state.beaconDistance}|${state.embers}`;
+    if (this.memo.goal !== goal) {
+      this.memo.goal = goal;
       if (this.el.beaconValue) {
-        this.el.beaconValue.textContent = near ? 'LIT' : String(state.beaconDistance);
+        this.el.beaconValue.textContent = lit ? 'LIT' : String(state.beaconDistance);
       }
-      if (this.el.beacon) this.el.beacon.classList.toggle('ready', charged && !near);
+      if (this.el.beacon) this.el.beacon.classList.toggle('ready', charged && !lit);
       if (this.el.beaconNote) {
-        this.el.beaconNote.textContent = near
+        this.el.beaconNote.textContent = lit
           ? 'The beam is open'
           : charged
             ? 'Press E at the core'
@@ -430,33 +415,33 @@ export class Hud {
       }
     }
 
-    if (this.shown.embers !== state.embers) {
-      this.shown.embers = state.embers;
+    if (this.memo.embers !== state.embers) {
+      this.memo.embers = state.embers;
       this.el.embers.forEach((pip, index) => {
         pip.classList.toggle('lit', index < state.embers);
       });
     }
 
-    // Selected slot: a class on the slot, a label under the bar, and a fresh held item.
-    if (this.shown.slot !== state.slot) {
-      this.shown.slot = state.slot;
-      this.slots.forEach((slot, index) => slot.node.classList.toggle('active', index === state.slot));
+    // A new slot means a class on the button, a caption under the bar and a fresh held item.
+    if (this.memo.slot !== state.slot) {
+      this.memo.slot = state.slot;
+      this.cells.forEach((cell, index) => cell.node.classList.toggle('active', index === state.slot));
       const id = HOTBAR[state.slot];
       if (this.el.hotbarLabel) {
         this.el.hotbarLabel.textContent = `${BLOCKS[id].name} · slot ${state.slot + 1}/${HOTBAR.length}`;
       }
-      this.paintHeld(id);
+      this.paintCache(id);
       this.drawHeld(id, 'idle');
     }
 
-    // Counts: the only part of the hotbar that ever changes.
-    for (let index = 0; index < this.slots.length; index += 1) {
-      const slot = this.slots[index];
+    // Counts are the only part of the bar that ever moves.
+    for (let index = 0; index < this.cells.length; index += 1) {
+      const cell = this.cells[index];
       const amount = state.counts[index] ?? 0;
-      if (this.shown[`c${index}`] === amount) continue;
-      this.shown[`c${index}`] = amount;
-      slot.count.textContent = String(amount);
-      slot.node.classList.toggle('empty', amount <= 0);
+      if (this.memo[`c${index}`] === amount) continue;
+      this.memo[`c${index}`] = amount;
+      cell.count.textContent = String(amount);
+      cell.node.classList.toggle('empty', amount <= 0);
     }
 
     this.set('time', this.el.time, formatClock(state.time));
@@ -464,8 +449,8 @@ export class Hud {
     this.set('fixed', this.el.repaired, String(state.repaired));
 
     const gold = state.gold ?? 0;
-    if (this.shown.gold !== gold) {
-      this.shown.gold = gold;
+    if (this.memo.gold !== gold) {
+      this.memo.gold = gold;
       if (this.el.gold) {
         this.el.gold.textContent = String(gold);
         const badge = this.el.gold.parentElement;
@@ -473,20 +458,20 @@ export class Hud {
       }
     }
 
-    if (this.shown.hint !== state.showHint) {
-      this.shown.hint = state.showHint;
+    if (this.memo.hint !== state.showHint) {
+      this.memo.hint = state.showHint;
       if (this.el.hint) this.el.hint.style.opacity = state.showHint ? '1' : '0';
     }
 
-    // The red vignette only ever beats during play; the end card leaves it off.
+    // The red vignette only beats during play; the end card leaves it off.
     const alarm = Boolean(state.alarm) && state.mode === 'play';
-    if (this.shown.alarm !== alarm) {
-      this.shown.alarm = alarm;
+    if (this.memo.alarm !== alarm) {
+      this.memo.alarm = alarm;
       if (this.el.danger) this.el.danger.classList.toggle('on', alarm);
     }
   }
 
-  /** A short note on the right: pickups, repairs, refusals. At most four are alive at once. */
+  /** A brief note at the right for pickups, repairs and refusals. Four alive at most. */
   toast(text, kind = '') {
     if (this.silent || !this.el.toasts) return;
     const note = document.createElement('div');
@@ -500,7 +485,7 @@ export class Hud {
     setTimeout(() => note.remove(), 3100);
   }
 
-  /** The one line across the top, for events the player must not miss. */
+  /** One line across the top for events the player must not miss. */
   banner(text, crit = false) {
     if (this.silent || !this.el.banner) return;
     this.el.banner.textContent = text;
@@ -512,17 +497,17 @@ export class Hud {
     }, 2400);
   }
 
-  /** The centre prompt: a hint line, or the go-ahead when the beacon can be lit. */
+  /** The centre prompt: an onboarding nudge, or the go-ahead at the beacon. */
   prompt(html, go = false) {
-    const node = this.el.prompt;
-    if (!node) return;
+    const line = this.el.prompt;
+    if (!line) return;
     if (!html) {
-      node.classList.remove('on', 'go');
+      line.classList.remove('on', 'go');
       return;
     }
-    node.innerHTML = html;
-    node.classList.add('on');
-    node.classList.toggle('go', Boolean(go));
+    line.innerHTML = html;
+    line.classList.add('on');
+    line.classList.toggle('go', Boolean(go));
   }
 
   setCrosshair(mining) {
@@ -530,22 +515,22 @@ export class Hud {
     this.el.crosshair.classList.toggle('mine', Boolean(mining));
   }
 
-  /** Shake a slot that has run out, so a refused placement points at its cause. */
+  /** Shake an empty slot, so a refused placement points at what ran out. */
   denySlot(index) {
-    const slot = this.slots[index];
-    if (!slot) return;
-    slot.node.classList.remove('deny');
-    void slot.node.offsetWidth;
-    slot.node.classList.add('deny');
+    const cell = this.cells[index];
+    if (!cell) return;
+    cell.node.classList.remove('deny');
+    void cell.node.offsetWidth;
+    cell.node.classList.add('deny');
   }
 
   /** One red frame when the keep loses ground. */
   flash() {
-    const node = this.el.flash;
-    if (!node) return;
-    node.classList.remove('on');
-    void node.offsetWidth;
-    node.classList.add('on');
+    const flash = this.el.flash;
+    if (!flash) return;
+    flash.classList.remove('on');
+    void flash.offsetWidth;
+    flash.classList.add('on');
   }
 
   setBest(value) {
@@ -556,7 +541,7 @@ export class Hud {
 
   /** The play HUD is hidden on every screen that is not the run itself. */
   setHudVisible(visible) {
-    const hud = byId('hud');
+    const hud = node('hud');
     if (hud) hud.style.opacity = visible ? '1' : '0';
     if (this.el.held) this.el.held.style.opacity = visible ? '1' : '0';
   }
@@ -576,8 +561,8 @@ export class Hud {
   }
 
   /**
-   * The win and the loss share one card. The mark, the kicker, the title and the copy carry the
-   * outcome; the three numbers under them carry the run.
+   * Win and loss share one card: the mark, kicker, title and copy carry the outcome, the three
+   * numbers under them carry the run.
    */
   showEnd(result) {
     this.setHudVisible(false);

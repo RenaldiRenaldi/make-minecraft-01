@@ -1,11 +1,11 @@
-// The sky is part of the HUD. As Island Integrity falls the whole world changes: a warm bright
-// dusk above 60%, a burnt orange dusk from 60% to 30%, and a blood-red danger sky below 30%. The
-// fog follows the horizon so the islands always sit in the same weather as the sky, and the sun
-// dims with the keep, so the last bridges are built in a darker, angrier world.
+// Sky and fog, which are really a second HUD: the weather reports the keep's condition. Above 60%
+// integrity the sky is a warm afternoon; from 60% down to 30% it drifts to a burnt dusk; under 30%
+// it is blood red and the alarm runs. Fog is mixed from the same palette so the horizon and the
+// islands never disagree, and the sun glow fades as the keep does.
 
 import { CRUMBLE } from './config.js';
 
-const DAY = {
+const SKY_CLEAR = {
   zenith: [0.075, 0.2, 0.32],
   horizon: [0.97, 0.72, 0.52],
   nadir: [0.065, 0.045, 0.1],
@@ -13,7 +13,7 @@ const DAY = {
   sunGlow: 1,
 };
 
-const DUSK = {
+const SKY_DUSK = {
   zenith: [0.11, 0.115, 0.27],
   horizon: [0.98, 0.5, 0.24],
   nadir: [0.07, 0.03, 0.075],
@@ -21,7 +21,7 @@ const DUSK = {
   sunGlow: 0.9,
 };
 
-const DANGER = {
+const SKY_DANGER = {
   zenith: [0.15, 0.045, 0.075],
   horizon: [0.66, 0.14, 0.12],
   nadir: [0.045, 0.008, 0.014],
@@ -29,27 +29,29 @@ const DANGER = {
   sunGlow: 0.45,
 };
 
-function mix(a, b, t) {
-  return [
-    a[0] + (b[0] - a[0]) * t,
-    a[1] + (b[1] - a[1]) * t,
-    a[2] + (b[2] - a[2]) * t,
-  ];
+/** One RGB triple, `t` of the way from `from` to `to`. */
+function lerpChannel(from, to, t) {
+  const out = [0, 0, 0];
+  for (let channel = 0; channel < 3; channel += 1) {
+    out[channel] = from[channel] + (to[channel] - from[channel]) * t;
+  }
+  return out;
 }
 
-function blend(a, b, t) {
+/** A whole palette, blended channel by channel, with the sun glow treated as a fourth number. */
+function lerpSky(from, to, t) {
   return {
-    zenith: mix(a.zenith, b.zenith, t),
-    horizon: mix(a.horizon, b.horizon, t),
-    nadir: mix(a.nadir, b.nadir, t),
-    fog: mix(a.fog, b.fog, t),
-    sunGlow: a.sunGlow + (b.sunGlow - a.sunGlow) * t,
+    zenith: lerpChannel(from.zenith, to.zenith, t),
+    horizon: lerpChannel(from.horizon, to.horizon, t),
+    nadir: lerpChannel(from.nadir, to.nadir, t),
+    fog: lerpChannel(from.fog, to.fog, t),
+    sunGlow: from.sunGlow + (to.sunGlow - from.sunGlow) * t,
   };
 }
 
 /**
- * The gold workings have no sky at all: a soot-brown haze that kills the distance at twenty blocks,
- * so the tunnel end reads as depth rather than as open air. Torch light is the renderer's job.
+ * The gold workings, where there is no sky to read: a soot-coloured haze that swallows the tunnel
+ * twenty blocks out. The torches that light it belong to the renderer, not to this palette.
  */
 export const CAVE = {
   zenith: [0.05, 0.038, 0.03],
@@ -59,21 +61,30 @@ export const CAVE = {
   sunGlow: 0.08,
 };
 
-/** The palette for an underground frame: no alarm, no sun, just the torch haze. */
+/** Underground has no alarm and no sun: just the haze and its own lights. */
 export function caveAtmosphere() {
   return { ...CAVE, alarm: false, cave: true };
 }
 
-/** How the sky should look for an integrity percentage. */
+/**
+ * The sky for an integrity percentage. The HUD only reads `alarm`; the colours go to the renderer,
+ * which is why the returned object carries both.
+ */
 export function atmosphere(integrity) {
   const value = Math.max(0, Math.min(100, integrity));
   const duskAt = CRUMBLE.duskAt;
   const dangerAt = CRUMBLE.danger;
-  let state;
-  if (value >= duskAt) state = DAY;
-  else if (value >= dangerAt) state = blend(DAY, DUSK, (duskAt - value) / (duskAt - dangerAt));
-  else state = blend(DUSK, DANGER, (dangerAt - value) / dangerAt);
 
-  // Only the alarm flag is consumed by the HUD; the colours go straight to the renderer.
-  return { ...state, alarm: value < dangerAt };
+  let sky;
+  if (value >= duskAt) {
+    sky = SKY_CLEAR;
+  } else if (value >= dangerAt) {
+    // 60% down to 30%: cross the whole dusk band, reaching full dusk at the danger line.
+    sky = lerpSky(SKY_CLEAR, SKY_DUSK, (duskAt - value) / (duskAt - dangerAt));
+  } else {
+    // 30% down to 0%: dusk goes red, fully red only at zero.
+    sky = lerpSky(SKY_DUSK, SKY_DANGER, (dangerAt - value) / dangerAt);
+  }
+
+  return { ...sky, alarm: value < dangerAt };
 }

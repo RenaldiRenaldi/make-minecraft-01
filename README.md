@@ -1,0 +1,78 @@
+# SKYFALL KEEP
+
+[![make.fun bounty](https://make.fun/badge/make-minecraft-01.svg)](https://make.fun/bounty/make-minecraft-01)
+[![bounty rank](https://make.fun/make-minecraft-01/RenaldiRenaldi/make-minecraft-01/rank.svg)](https://make.fun/bounty/make-minecraft-01)
+[![bounty reward](https://make.fun/make-minecraft-01/RenaldiRenaldi/make-minecraft-01/reward.svg)](https://make.fun/bounty/make-minecraft-01)
+
+A first-person voxel survival build for the **Make Minecraft (with a twist!)** bounty on
+[make.fun](https://make.fun/bounty/make-minecraft-01). One floating keep, three embers, one golden
+beacon, and an island that will not stop falling apart.
+
+![The keep under a failing sky](screenshots/1-start.jpg)
+
+## The twist: the island is the health bar
+
+There is no health. The **Island Integrity** percentage *is* your health.
+
+- Edge blocks crack **orange**, glow, hold for a breath, then drop into the void.
+- Each collapse takes a bite out of the top layer and the integrity bar with it.
+- Integrity below 60% turns the sky burnt orange; below 30% it goes blood-red and the alarm starts.
+- You can repair an edge by placing a block into the wound. A placed block is safe for 12 seconds.
+- At 0% the keep is gone. Fall into the void and you are gone sooner.
+
+The goal is not to survive forever: mine the three **embers** on the middle isle, bridge across,
+and press **E** at the golden beacon. The beam is visible from everywhere; the clock is not.
+
+## Controls
+
+| Action | Input |
+| --- | --- |
+| Move / sprint | `W` `A` `S` `D` / `Shift` |
+| Look | Mouse (click the view to capture it) |
+| Jump / double jump | `Space`, then `Space` again in the air |
+| Mine / place | Left click / right click |
+| Pick a build slot | `1`–`7`, or the mouse wheel |
+| Light the beacon / pause | `E` / `Esc` |
+| Mute / restart after a run | `M` / `R` |
+
+## Run it
+
+```bash
+node serve.ts                 # http://localhost:8080
+mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
+```
+
+Node 22.18+ is enough; there are no dependencies, no build step and no network requests. The game is
+plain ES modules plus hand-written WebGL in `game/`, with the interface in DOM/CSS.
+
+- `game/index.html`, `game/style.css` — shell, HUD, title / pause / win / lose cards
+- `game/src/` — world generation, chunk mesher, renderer, player, crumble clock, HUD, audio, game loop
+- `main.ts` — hand-in: copies `game/` and `screenshots/` into the output and writes `dossier.json`
+- `serve.ts` — static server for local play
+- `screenshots/` — four real headless-Chromium renders staged through `?shot=`
+- `tools/capture.mjs`, `tools/playtest.mjs` — screenshot capture and a scripted playtest (move, mine,
+  place, collapse, win, lose, restart) over the DevTools Protocol
+
+## Screens
+
+| First look | Mining the turf |
+| --- | --- |
+| ![start](screenshots/1-start.jpg) | ![mining](screenshots/2-play.jpg) |
+| **Bridging to the beacon** | **The beacon lit** |
+| ![bridge](screenshots/3-build.jpg) | ![win](screenshots/4-end.jpg) |
+
+## Design notes
+
+- **Own palette and art.** Teal turf, amber loam, slate stone, all textures generated procedurally at
+  load into a 32px atlas; no Minecraft names, textures or assets. Sound is synthesised WebAudio.
+- **Crumble front.** Only top-layer crust of the home and middle isles can fall, never the beacon
+  isle, embers or trees. The next few cells are previewed as a pulsing front, at most four warnings
+  at a time, so the collapse is always readable.
+- **Bridges are real blocks.** A one-wide plank path is enough, but you start with 22 planks and the
+  route needs most of them. Mine turf and slate to top up.
+- **Deterministic seeds.** `?seed=7` rebuilds the same keep. `?shot=start|play|build|end` stages the
+  four screenshots from live game state and sets `window.__shotReady` for the capture tool.
+
+## License
+
+MIT — see [LICENSE](LICENSE). Built for Freebuff.

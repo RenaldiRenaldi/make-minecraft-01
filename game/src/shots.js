@@ -1,32 +1,33 @@
-// Screenshot staging. Each stage poses the live run — the real player, HUD, crumble warnings and
-// falling blocks — then freezes the clock so the capture is stable: `?shot=mine` is the hero action
-// frame at the underground gold face, `build` the plank span toward the beacon, `start` the first
-// look at the keep, and `end` the lit-beacon win card.
+// Screenshot staging. A stage poses the live run — real player, HUD, crumble warnings and falling
+// blocks — then freezes the clock so the capture is stable: `?shot=mine` is the hero action frame at
+// the underground gold face, `build` the plank span toward the beacon, `start` the first look at the
+// keep, and `end` the lit-beacon win card.
 
 import { ID, ISLES } from './config.js';
 import { keyOf } from './world.js';
 
-const aim = (player, target) => {
+/** Turn the player's head so its eye looks at a world point. */
+const facePoint = (player, point) => {
   const eye = player.eye();
-  const dx = target[0] - eye[0];
-  const dy = target[1] - eye[1];
-  const dz = target[2] - eye[2];
-  player.yaw = Math.atan2(dx, -dz);
-  player.pitch = Math.atan2(dy, Math.hypot(dx, dz));
+  const offX = point[0] - eye[0];
+  const offY = point[1] - eye[1];
+  const offZ = point[2] - eye[2];
+  player.yaw = Math.atan2(offX, -offZ);
+  player.pitch = Math.atan2(offY, Math.hypot(offX, offZ));
 };
 
-/** Crack the crust cells that really sit in the camera's view, so a shot never hides them. */
-function warnVisible(game, count = 3, progress = 0.7, maxDist = 8, minDot = 0.72) {
+/** Crack crust cells that really sit in the camera's view, so no shot hides its warnings. */
+function markWarnings(game, count = 3, progress = 0.7, maxDist = 8, minDot = 0.72) {
   const eye = game.player.eye();
-  const dir = game.player.lookDir();
+  const look = game.player.lookDir();
   const picked = game.world.crustCells
-    .filter((c) => game.world.get(c.x, c.y, c.z) !== ID.AIR)
+    .filter((cell) => game.world.get(cell.x, cell.y, cell.z) !== ID.AIR)
     .map((cell) => {
-      const dx = cell.x + 0.5 - eye[0];
-      const dy = cell.y + 0.5 - eye[1];
-      const dz = cell.z + 0.5 - eye[2];
-      const dist = Math.hypot(dx, dy, dz);
-      const dot = (dx * dir[0] + dy * dir[1] + dz * dir[2]) / (dist || 1);
+      const toX = cell.x + 0.5 - eye[0];
+      const toY = cell.y + 0.5 - eye[1];
+      const toZ = cell.z + 0.5 - eye[2];
+      const dist = Math.hypot(toX, toY, toZ);
+      const dot = (toX * look[0] + toY * look[1] + toZ * look[2]) / (dist || 1);
       return { cell, dist, dot };
     })
     .filter((c) => c.dist > 1.4 && c.dist < maxDist && c.dot > minDot)
@@ -38,21 +39,21 @@ function warnVisible(game, count = 3, progress = 0.7, maxDist = 8, minDot = 0.72
 }
 
 /** The unit direction from the home keep to the middle isle, and its right-hand normal. */
-function route() {
+function isleAxis() {
   const home = ISLES.home;
-  const dx = ISLES.middle.x - home.x;
-  const dz = ISLES.middle.z - home.z;
-  const len = Math.hypot(dx, dz);
-  return { ux: dx / len, uz: dz / len, rx: -dz / len, rz: dx / len };
+  const across = ISLES.middle.x - home.x;
+  const along = ISLES.middle.z - home.z;
+  const span = Math.hypot(across, along);
+  return { ux: across / span, uz: along / span, rx: -along / span, rz: across / span };
 }
 
-const stages = {
+const SHOTS = {
   mine(game) {
     // Underground at the gold face: torch light on the rock, the pickaxe buried in a seam, and the
     // mine's last shift still burning where the ore runs richest.
     const seam = { x: 34, y: 20, z: 30 };
-    // Close to the fire but still within reach of the seam: the burning man frames the shot, and
-    // the gold he was working has to stay past him rather than under his feet.
+    // Close to the fire but still within reach of the seam: the burning man frames the shot, and the
+    // gold he was working has to stay past him rather than under his feet.
     const px = 29.6;
     const pz = 30.5;
     game.teleport(px, pz, 0, 0, game.world.mine.floor);
@@ -67,8 +68,8 @@ const stages = {
     game.crumble.front = [];
     game.crumble.warnings.clear();
 
-    // Square on to the seam, then the pickaxe is driven into the middle of it.
-    aim(game.player, [seam.x + 0.5, seam.y + 0.5, seam.z + 0.5]);
+    // Square on to the seam, then drive the pickaxe into its middle.
+    facePoint(game.player, [seam.x + 0.5, seam.y + 0.5, seam.z + 0.5]);
     game.hit = { x: seam.x, y: seam.y, z: seam.z, id: ID.GOLD, normal: [-1, 0, 0] };
     game.mining = { key: keyOf(seam.x, seam.y, seam.z), progress: 0.84, stage: 3, id: ID.GOLD, cooldown: 0 };
     game.spawnDebris(seam.x, seam.y + 0.5, seam.z, ID.GOLD, 10, false);
@@ -84,11 +85,9 @@ const stages = {
     const beacon = game.world.beacon;
     const home = ISLES.home;
     const from = { x: ISLES.middle.x, z: ISLES.middle.z };
-    const dx = beacon.x - from.x;
-    const dz = beacon.z - from.z;
-    const len = Math.hypot(dx, dz);
-    const ux = dx / len;
-    const uz = dz / len;
+    const reach = Math.hypot(beacon.x - from.x, beacon.z - from.z);
+    const ux = (beacon.x - from.x) / reach;
+    const uz = (beacon.z - from.z) / reach;
     game.shock(80, 5, [{ x: from.x, z: from.z, r: 4.2 }, { x: home.x, z: home.z, r: 6 }]);
     game.embers = 3;
     game.slot = 0;
@@ -96,26 +95,26 @@ const stages = {
     game.time = 88;
     game.repaired = 11;
 
-    // The span: a one-wide plank deck running from the middle isle's rim out toward the beacon.
-    const y = ISLES.middle.top;
+    // The span: a one-wide plank deck from the middle isle's rim out toward the beacon.
+    const deckY = ISLES.middle.top;
     const startD = ISLES.middle.r + 0.6;
     for (let d = startD; d <= startD + 5; d += 1) {
       const x = Math.round(from.x + ux * d);
       const z = Math.round(from.z + uz * d);
-      if (game.world.get(x, y, z) === ID.AIR) game.debugBlock(x, y, z, ID.PLANK);
+      if (game.world.get(x, deckY, z) === ID.AIR) game.debugBlock(x, deckY, z, ID.PLANK);
     }
-    // The plank just set down: a fresh burst of sawdust at the far tip of the deck.
+    // The plank just set down: a fresh burst of sawdust at the deck's far tip.
     const tipX = from.x + ux * (startD + 5);
     const tipZ = from.z + uz * (startD + 5);
-    game.spawnDebris(tipX, y + 0.6, tipZ, ID.PLANK, 8, false);
+    game.spawnDebris(tipX, deckY + 0.6, tipZ, ID.PLANK, 8, false);
 
     // Stand at the near end of the deck, so it recedes to the beam with the void on both sides.
     const px = from.x + ux * (startD + 0.4);
     const pz = from.z + uz * (startD + 0.4);
-    game.teleport(px, pz, Math.atan2(ux, -uz), -0.08, y + 1);
-    aim(game.player, [beacon.x + 0.5, ISLES.beacon.top + 4, beacon.z + 0.5]);
+    game.teleport(px, pz, Math.atan2(ux, -uz), -0.08, deckY + 1);
+    facePoint(game.player, [beacon.x + 0.5, ISLES.beacon.top + 4, beacon.z + 0.5]);
     game.player.pitch = -0.15;
-    warnVisible(game, 0, 0.7, 18, 0.35);
+    markWarnings(game, 0, 0.7, 18, 0.35);
     game.crumble.front = game.world.crustCells.filter((c) => c.isle === 'middle'
       && game.world.get(c.x, c.y, c.z) !== ID.AIR
       && Math.hypot(c.x - from.x, c.z - from.z) < 4.2).slice(0, 2);
@@ -130,9 +129,9 @@ const stages = {
     game.repaired = 6;
 
     const home = ISLES.home;
-    const { ux, uz, rx, rz } = route();
-    // Stand on the north-west rim looking south-east: the house to the right, the tree to the
-    // left, the pig between them, and the open gap and beacon beam in the middle distance.
+    isleAxis();
+    // Stand on the north-west rim looking south-east: the house to the right, the tree to the left,
+    // the pig between them, and the open gap and beacon beam in the middle distance.
     const px = 24.5;
     const pz = 23.5;
     const yaw = Math.atan2(ISLES.middle.x - px, -(ISLES.middle.z - pz));
@@ -157,24 +156,24 @@ const stages = {
       if (cell.isle !== 'home' || game.world.inHouse(cell.x, cell.z)) continue;
       if (Math.hypot(cell.x - biteX, cell.z - biteZ) > 1.9) continue;
       if (Math.hypot(cell.x + 0.5 - px, cell.z + 0.5 - pz) < 2.6) continue;
-      for (let dy = 0; dy <= 2; dy += 1) game.world.set(cell.x, cell.y - dy, cell.z, ID.AIR);
+      for (let drop = 0; drop <= 2; drop += 1) game.world.set(cell.x, cell.y - drop, cell.z, ID.AIR);
     }
 
-    aim(game.player, [ISLES.middle.x + 0.5, ISLES.middle.top + 3.4, ISLES.middle.z + 0.5]);
+    facePoint(game.player, [ISLES.middle.x + 0.5, ISLES.middle.top + 3.4, ISLES.middle.z + 0.5]);
     game.player.pitch = -0.14;
 
     // Cracked blocks framing the bite, plus the preview front just behind them. Grass only, so the
     // orange fractures sit on turquoise instead of reading as bare dirt.
-    const eye2 = game.player.eye();
+    const eye = game.player.eye();
     const look = game.player.lookDir();
     const front = game.world.crustCells.filter((c) => {
       const id = game.world.get(c.x, c.y, c.z);
       if (id !== ID.GRASS && id !== ID.MOSS) return false;
-      const fx = c.x + 0.5 - eye2[0];
-      const fy = c.y + 0.5 - eye2[1];
-      const fz = c.z + 0.5 - eye2[2];
-      const dist = Math.hypot(fx, fy, fz);
-      const dot = (fx * look[0] + fy * look[1] + fz * look[2]) / (dist || 1);
+      const toX = c.x + 0.5 - eye[0];
+      const toY = c.y + 0.5 - eye[1];
+      const toZ = c.z + 0.5 - eye[2];
+      const dist = Math.hypot(toX, toY, toZ);
+      const dot = (toX * look[0] + toY * look[1] + toZ * look[2]) / (dist || 1);
       return dist > 4 && dist < 13 && dot > 0.55;
     }).sort((a, b) => Math.hypot(a.x - biteX, a.z - biteZ) - Math.hypot(b.x - biteX, b.z - biteZ))
       .slice(0, 3);
@@ -194,7 +193,11 @@ const stages = {
     ]);
     for (const cube of game.crumble.blocks) cube.scale = 0.62;
     game.spawnDebris(biteX, home.top - 0.5, biteZ, ID.DIRT, 9, false);
-    for (const p of game.particles) { p.vx *= 0.35; p.vy *= 0.35; p.vz *= 0.35; }
+    for (const p of game.particles) {
+      p.vx *= 0.35;
+      p.vy *= 0.35;
+      p.vz *= 0.35;
+    }
 
     game.syncHud();
   },
@@ -220,11 +223,11 @@ export async function stageShot(game, name) {
   clearTimeout(game.hud.bannerTimer);
   game.hud.el.banner.classList.remove('on');
   game.hud.prompt(null);
-  const stage = stages[name];
+  const stage = SHOTS[name];
   if (stage) stage(game);
   // Three frames: one to rebuild the dirty chunks, one to upload them, one to settle the HUD.
   await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-  // A pickup note is raised only now: software WebGL can spend seconds uploading chunks, and a
+  // The pickup note is raised only now: software WebGL can spend seconds uploading chunks, and a
   // toast raised before that wait would fade out before the camera ever saw it.
   if (game.shotToast) {
     game.hud.silent = false;

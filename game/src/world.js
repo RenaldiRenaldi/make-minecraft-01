@@ -8,7 +8,7 @@ import { fbm2, forkRng, makeRng, valueNoise } from './random.js';
 
 export const keyOf = (x, y, z) => `${x},${y},${z}`;
 
-function isTreeBlock(id) {
+function isWood(id) {
   return id === ID.BARK || id === ID.LEAF;
 }
 
@@ -34,7 +34,7 @@ export class World {
     this.middleEmbers = this.findEmbers();
   }
 
-  index(x, y, z) {
+  offset(x, y, z) {
     return x + this.sx * (z + this.sz * y);
   }
 
@@ -44,7 +44,7 @@ export class World {
 
   get(x, y, z) {
     if (!this.inside(x, y, z)) return ID.AIR;
-    return this.data[this.index(x, y, z)];
+    return this.data[this.offset(x, y, z)];
   }
 
   isSolid(x, y, z) {
@@ -66,10 +66,10 @@ export class World {
   /** Place a block, marking its chunk and every touching chunk for a mesh rebuild. */
   set(x, y, z, id) {
     if (!this.inside(x, y, z)) return ID.AIR;
-    const at = this.index(x, y, z);
-    const previous = this.data[at];
+    const slot = this.offset(x, y, z);
+    const previous = this.data[slot];
     if (previous === id) return previous;
-    this.data[at] = id;
+    this.data[slot] = id;
     this.standingCache = null;
     this.markDirty(x, y, z);
     // A block on a chunk border also changes what its neighbour's mesh can see.
@@ -85,7 +85,7 @@ export class World {
   /** Write a cell during generation, with no dirty tracking. */
   raw(x, y, z, id) {
     if (!this.inside(x, y, z)) return;
-    this.data[this.index(x, y, z)] = id;
+    this.data[this.offset(x, y, z)] = id;
   }
 
   generate() {
@@ -101,44 +101,43 @@ export class World {
   }
 
   /**
-   * The gold workings: a torch-lit tunnel driven through the rock under the home keep, with a
-   * stair down from the turf. Ore sits in the walls, floor and roof, and the rock around the
-   * tunnel is sealed, so the workings read as underground rather than as a hole punched through
-   * the island.
+   * The gold workings: a torch-lit tunnel driven through the rock under the home keep, with a stair
+   * down from the turf. Ore sits in the walls, floor and roof, and the rock around the tunnel is
+   * sealed, so the workings read as underground rather than as a hole punched through the island.
    */
   generateMine() {
     const home = this.isles.find((isle) => isle.kind === 'home') ?? ISLES.home;
-    const floor = MINE.floor;
-    const roof = floor + MINE.height;
-    const cx = Math.round(home.x);
-    const cz = Math.round(home.z);
-    const x0 = cx - MINE.west;
-    const x1 = cx + MINE.east - 1;
-    const z0 = cz - MINE.halfWidth;
-    const z1 = cz + MINE.halfWidth;
+    const floorY = MINE.floor;
+    const roofY = floorY + MINE.height;
+    const centreX = Math.round(home.x);
+    const centreZ = Math.round(home.z);
+    const west = centreX - MINE.west;
+    const east = centreX + MINE.east - 1;
+    const nearZ = centreZ - MINE.halfWidth;
+    const farZ = centreZ + MINE.halfWidth;
     const carved = new Set();
-    const dig = (x, y, z) => {
+    const hollow = (x, y, z) => {
       if (!this.inside(x, y, z)) return;
       this.raw(x, y, z, ID.AIR);
       carved.add(keyOf(x, y, z));
     };
 
-    for (let x = x0; x <= x1; x += 1) {
-      for (let z = z0; z <= z1; z += 1) {
-        for (let y = floor; y < roof; y += 1) dig(x, y, z);
+    for (let x = west; x <= east; x += 1) {
+      for (let z = nearZ; z <= farZ; z += 1) {
+        for (let y = floorY; y < roofY; y += 1) hollow(x, y, z);
         // The floor is bedrock: a tunnel is no good with the void under the boards.
-        if (!this.isSolid(x, floor - 1, z)) this.raw(x, floor - 1, z, ID.STONE);
+        if (!this.isSolid(x, floorY - 1, z)) this.raw(x, floorY - 1, z, ID.STONE);
       }
     }
 
     // A stair from the turf down to the tunnel, so the workings can be walked into and back out.
-    const stairX0 = cx + 1;
-    const stairX1 = cx + 3;
+    const stairWest = centreX + 1;
+    const stairEast = centreX + 3;
     for (let step = 0; step < MINE.steps; step += 1) {
-      const z = z1 + MINE.steps - step;
-      const y = floor + MINE.steps - 1 - step;
-      for (let x = stairX0; x <= stairX1; x += 1) {
-        for (let dy = 0; dy < MINE.height; dy += 1) dig(x, y + dy, z);
+      const z = farZ + MINE.steps - step;
+      const y = floorY + MINE.steps - 1 - step;
+      for (let x = stairWest; x <= stairEast; x += 1) {
+        for (let dy = 0; dy < MINE.height; dy += 1) hollow(x, y + dy, z);
         if (!this.isSolid(x, y - 1, z)) this.raw(x, y - 1, z, ID.STONE);
       }
     }
@@ -147,7 +146,7 @@ export class World {
 
     // Ore in the seam rock, in clusters: one glowing block reads as a stray, a seam reads as a
     // reason to swing the pickaxe.
-    const rng = forkRng(this.seed, 'gold-mine');
+    const oreRng = forkRng(this.seed, 'gold-mine');
     const shell = [];
     // The stair climbs through the far wall of the tunnel, so some shell cells are open air: ore
     // must never be dropped into a doorway the player has to walk through.
@@ -155,51 +154,51 @@ export class World {
       if (carved.has(keyOf(x, y, z))) return;
       shell.push([x, y, z]);
     };
-    for (let x = x0; x <= x1; x += 1) {
-      for (let y = floor; y < roof; y += 1) {
-        addShell(x, y, z0 - 1);
-        addShell(x, y, z1 + 1);
+    for (let x = west; x <= east; x += 1) {
+      for (let y = floorY; y < roofY; y += 1) {
+        addShell(x, y, nearZ - 1);
+        addShell(x, y, farZ + 1);
       }
-      addShell(x, floor - 1, cz);
-      addShell(x, roof, cz);
+      addShell(x, floorY - 1, centreZ);
+      addShell(x, roofY, centreZ);
     }
-    for (let z = z0; z <= z1; z += 1) {
-      for (let y = floor; y < roof; y += 1) addShell(x1 + 1, y, z);
+    for (let z = nearZ; z <= farZ; z += 1) {
+      for (let y = floorY; y < roofY; y += 1) addShell(east + 1, y, z);
     }
-    for (let i = 0; i < MINE.seams; i += 1) {
-      const [x, y, z] = shell[Math.floor(rng() * shell.length)];
+    for (let seam = 0; seam < MINE.seams; seam += 1) {
+      const [x, y, z] = shell[Math.floor(oreRng() * shell.length)];
       this.raw(x, y, z, ID.GOLD);
-      if (rng() < 0.6) this.raw(x, y + (rng() < 0.5 ? 1 : -1), z, ID.GOLD);
+      if (oreRng() < 0.6) this.raw(x, y + (oreRng() < 0.5 ? 1 : -1), z, ID.GOLD);
     }
     // Dressed end wall: a tunnel should face rock, never the island's ragged rim, so any gap the
     // seal left at the face is filled before the ore goes in.
-    for (let y = floor; y < roof; y += 1) {
-      for (let z = z0 - 1; z <= z1 + 1; z += 1) {
-        if (!this.isSolid(x1 + 1, y, z)) this.raw(x1 + 1, y, z, ID.STONE);
+    for (let y = floorY; y < roofY; y += 1) {
+      for (let z = nearZ - 1; z <= farZ + 1; z += 1) {
+        if (!this.isSolid(east + 1, y, z)) this.raw(east + 1, y, z, ID.STONE);
       }
     }
 
     // One fat, guaranteed seam in the end wall: the first thing a torch shows the player.
-    for (const [y, z] of [[floor, cz], [floor + 1, cz], [floor + 1, cz - 1], [floor, cz + 1], [floor + 2, cz]]) {
-      this.raw(x1 + 1, y, z, ID.GOLD);
+    for (const [y, z] of [[floorY, centreZ], [floorY + 1, centreZ], [floorY + 1, centreZ - 1], [floorY, centreZ + 1], [floorY + 2, centreZ]]) {
+      this.raw(east + 1, y, z, ID.GOLD);
     }
 
     // Wall torches, alternating sides: the only warm light down here besides the fire.
     this.torches = [];
     let side = -1;
-    for (let x = x0 + 1; x <= x1; x += MINE.torchGap) {
-      // The tunnel air runs from z0 to z1 + 1, so a bracket sits 0.16 in from the wall face it
+    for (let x = west + 1; x <= east; x += MINE.torchGap) {
+      // The tunnel air runs from nearZ to farZ + 1, so a bracket sits 0.16 in from the wall face it
       // hangs on instead of buried inside the rock.
       this.torches.push({
         x: x + 0.5,
-        y: floor + MINE.height - 1.45,
-        z: side < 0 ? z0 + 0.16 : z1 + 1 - 0.16,
+        y: floorY + MINE.height - 1.45,
+        z: side < 0 ? nearZ + 0.16 : farZ + 1 - 0.16,
         side,
       });
       side = -side;
     }
 
-    this.mine = { x0, x1, z0, z1, floor, roof, cz };
+    this.mine = { x0: west, x1: east, z0: nearZ, z1: farZ, floor: floorY, roof: roofY, cz: centreZ };
   }
 
   /** Wall the workings in stone, so only the stair mouth opens to the sky. */
@@ -236,8 +235,8 @@ export class World {
     let cover = 0;
     for (let dy = 2; dy <= 7; dy += 1) {
       const id = this.get(x, y + dy, z);
-      const def = BLOCKS[id];
-      if (!def || !def.solid) break;
+      const block = BLOCKS[id];
+      if (!block || !block.solid) break;
       if (id === ID.LEAF || id === ID.BARK) break;
       cover += 1;
     }
@@ -259,30 +258,34 @@ export class World {
   }
 
   carveIsle(isle) {
-    const r = isle.r;
-    const minX = Math.floor(isle.x - r - 3);
-    const maxX = Math.ceil(isle.x + r + 3);
-    const minZ = Math.floor(isle.z - r - 3);
-    const maxZ = Math.ceil(isle.z + r + 3);
+    const reach = isle.r;
+    const west = Math.floor(isle.x - reach - 3);
+    const east = Math.ceil(isle.x + reach + 3);
+    const near = Math.floor(isle.z - reach - 3);
+    const far = Math.ceil(isle.z + reach + 3);
     isle.startY = isle.top;
-    for (let x = minX; x <= maxX; x += 1) {
-      for (let z = minZ; z <= maxZ; z += 1) {
+    for (let x = west; x <= east; x += 1) {
+      for (let z = near; z <= far; z += 1) {
         const dx = x - isle.x;
         const dz = z - isle.z;
-        const d = Math.hypot(dx, dz);
-        const rad = this.radiusAt(isle, x, z);
-        if (d > rad) continue;
-        const t = 1 - d / rad;
+        const dist = Math.hypot(dx, dz);
+        const rim = this.radiusAt(isle, x, z);
+        if (dist > rim) continue;
+        const inward = 1 - dist / rim;
         const wobble = this.noise(x * 0.24 + 4.2, z * 0.24 + 9.3);
-        const depth = 2 + Math.round(Math.pow(t, 0.72) * (8 + r * 0.35) + wobble * 2.2);
+        const depth = 2 + Math.round(Math.pow(inward, 0.72) * (8 + reach * 0.35) + wobble * 2.2);
 
         // The top layer decides the island's colour: pale stone for the beacon platform, moss
         // towards the rims and in random patches, turf everywhere else.
-        let topId = ID.GRASS;
-        if (isle.kind === 'beacon') topId = d < 2.4 ? ID.PALE : ID.GRASS;
-        else if (t < 0.16 && this.rng() < 0.5) topId = ID.MOSS;
-        else if (this.rng() < 0.045) topId = ID.MOSS;
-        this.raw(x, isle.top, z, topId);
+        let top = ID.GRASS;
+        if (isle.kind === 'beacon') {
+          top = dist < 2.4 ? ID.PALE : ID.GRASS;
+        } else if (inward < 0.16 && this.rng() < 0.5) {
+          top = ID.MOSS;
+        } else if (this.rng() < 0.045) {
+          top = ID.MOSS;
+        }
+        this.raw(x, isle.top, z, top);
 
         for (let dy = 1; dy <= depth; dy += 1) {
           const y = isle.top - dy;
@@ -299,31 +302,31 @@ export class World {
   }
 
   /**
-   * The little keep-house: pale stone walls with basalt corner posts, a plank roof, an open door
-   * and amber windows that glow like embers. It is built from the same voxels as the island, so it
-   * takes the same light, fog and shadows — and it stands on its own patch of bedrock, which is
-   * why that patch never enters the crumble queue.
+   * The little keep-house: pale stone walls with basalt corner posts, a plank roof, an open door and
+   * amber windows that glow like embers. It is built from the same voxels as the island, so it takes
+   * the same light, fog and shadows — and it stands on its own patch of bedrock, which is why that
+   * patch never enters the crumble queue.
    */
   buildHouse(isle) {
-    const cx = Math.round(isle.x) + 1;
-    const cz = Math.round(isle.z) + 4;
-    const x0 = cx - 1;
-    const x1 = cx + 2;
-    const z0 = cz - 1;
-    const z1 = cz + 2;
-    this.house = { x0, x1, z0, z1 };
+    const centreX = Math.round(isle.x) + 1;
+    const centreZ = Math.round(isle.z) + 4;
+    const west = centreX - 1;
+    const east = centreX + 2;
+    const near = centreZ - 1;
+    const far = centreZ + 2;
+    this.house = { x0: west, x1: east, z0: near, z1: far };
     const base = isle.top + 1;
 
-    for (let x = x0; x <= x1; x += 1) {
-      for (let z = z0; z <= z1; z += 1) {
+    for (let x = west; x <= east; x += 1) {
+      for (let z = near; z <= far; z += 1) {
         // Any cell the ragged outline left empty gets a stone footing, so the house never floats.
         if (!this.isSolid(x, isle.top, z)) this.raw(x, isle.top, z, ID.STONE);
-        const edge = x === x0 || x === x1 || z === z0 || z === z1;
-        if (!edge) continue;
-        const corner = (x === x0 || x === x1) && (z === z0 || z === z1);
+        const onEdge = x === west || x === east || z === near || z === far;
+        if (!onEdge) continue;
+        const cornerPost = (x === west || x === east) && (z === near || z === far);
         for (let dy = 0; dy < 3; dy += 1) {
           const y = base + dy;
-          if (corner) this.raw(x, y, z, ID.BASALT);
+          if (cornerPost) this.raw(x, y, z, ID.BASALT);
           else if (dy === 2) this.raw(x, y, z, ID.PLANK);
           else this.raw(x, y, z, ID.PALE);
         }
@@ -331,30 +334,30 @@ export class World {
     }
 
     // Door on the south wall (it faces whoever walks up the keep), two ember-lit windows flanking.
-    this.raw(cx, base, z0, ID.AIR);
-    this.raw(cx, base + 1, z0, ID.AIR);
-    this.raw(cx + 1, base + 1, z0, ID.WINDOW);
-    for (const z of [z0 + 1, z0 + 2]) {
-      this.raw(x0, base + 1, z, ID.WINDOW);
-      this.raw(x1, base + 1, z, ID.WINDOW);
+    this.raw(centreX, base, near, ID.AIR);
+    this.raw(centreX, base + 1, near, ID.AIR);
+    this.raw(centreX + 1, base + 1, near, ID.WINDOW);
+    for (const z of [near + 1, near + 2]) {
+      this.raw(west, base + 1, z, ID.WINDOW);
+      this.raw(east, base + 1, z, ID.WINDOW);
     }
-    this.raw(cx, base + 1, z1, ID.WINDOW);
+    this.raw(centreX, base + 1, far, ID.WINDOW);
 
     // A stepped plank roof with one block of eaves, and a basalt chimney at the back corner.
-    for (let x = x0 - 1; x <= x1 + 1; x += 1) {
-      for (let z = z0 - 1; z <= z1 + 1; z += 1) this.raw(x, base + 3, z, ID.PLANK);
+    for (let x = west - 1; x <= east + 1; x += 1) {
+      for (let z = near - 1; z <= far + 1; z += 1) this.raw(x, base + 3, z, ID.PLANK);
     }
-    for (let x = x0; x <= x1; x += 1) {
-      for (let z = z0; z <= z1; z += 1) this.raw(x, base + 4, z, ID.PLANK);
+    for (let x = west; x <= east; x += 1) {
+      for (let z = near; z <= far; z += 1) this.raw(x, base + 4, z, ID.PLANK);
     }
-    for (let x = x0; x <= x1; x += 1) {
-      for (let z = cz; z <= cz + 1; z += 1) this.raw(x, base + 4, z, ID.BASALT);
+    for (let x = west; x <= east; x += 1) {
+      for (let z = centreZ; z <= centreZ + 1; z += 1) this.raw(x, base + 4, z, ID.BASALT);
     }
-    for (let dy = 3; dy <= 4; dy += 1) this.raw(x1, base + dy, z1 + 1, ID.BASALT);
+    for (let dy = 3; dy <= 4; dy += 1) this.raw(east, base + dy, far + 1, ID.BASALT);
 
     // Two plank flagstones at the door, so the way in reads from across the island.
-    for (const x of [cx - 1, cx]) {
-      if (this.get(x, isle.top, z0 - 1) !== ID.AIR) this.raw(x, isle.top, z0 - 1, ID.PLANK);
+    for (const x of [centreX - 1, centreX]) {
+      if (this.get(x, isle.top, near - 1) !== ID.AIR) this.raw(x, isle.top, near - 1, ID.PLANK);
     }
   }
 
@@ -366,14 +369,14 @@ export class World {
   }
 
   plantTree(x, y, z) {
-    const height = 5;
-    for (let i = 0; i < height; i += 1) this.raw(x, y + i, z, ID.BARK);
-    const crownY = y + height - 1;
+    const trunk = 5;
+    for (let i = 0; i < trunk; i += 1) this.raw(x, y + i, z, ID.BARK);
+    const crownY = y + trunk - 1;
     for (let dx = -2; dx <= 2; dx += 1) {
       for (let dz = -2; dz <= 2; dz += 1) {
         for (let dy = 0; dy <= 2; dy += 1) {
-          const d = Math.abs(dx) + Math.abs(dz) + dy;
-          if (d > 4) continue;
+          const spread = Math.abs(dx) + Math.abs(dz) + dy;
+          if (spread > 4) continue;
           if (dx === 0 && dz === 0 && dy < 2) continue;
           const bx = x + dx;
           const by = crownY + dy - 1;
@@ -382,8 +385,8 @@ export class World {
         }
       }
     }
-    this.raw(x, y + height, z, ID.LEAF);
-    this.raw(x + 1, y + height - 2, z + 1, ID.LEAF);
+    this.raw(x, y + trunk, z, ID.LEAF);
+    this.raw(x + 1, y + trunk - 2, z + 1, ID.LEAF);
   }
 
   scatterEmbers(isle) {
@@ -404,41 +407,41 @@ export class World {
   }
 
   buildBeacon(isle) {
-    const cx = Math.round(isle.x);
-    const cz = Math.round(isle.z);
+    const centreX = Math.round(isle.x);
+    const centreZ = Math.round(isle.z);
     for (let dx = -2; dx <= 2; dx += 1) {
       for (let dz = -2; dz <= 2; dz += 1) {
         if (Math.abs(dx) + Math.abs(dz) > 3) continue;
-        this.raw(cx + dx, isle.top, cz + dz, ID.PALE);
+        this.raw(centreX + dx, isle.top, centreZ + dz, ID.PALE);
       }
     }
     for (let dx = -1; dx <= 1; dx += 1) {
       for (let dz = -1; dz <= 1; dz += 1) {
-        this.raw(cx + dx, isle.top + 1, cz + dz, ID.PALE);
+        this.raw(centreX + dx, isle.top + 1, centreZ + dz, ID.PALE);
       }
     }
-    this.raw(cx, isle.top + 2, cz, ID.PALE);
-    this.raw(cx, isle.top + 3, cz, ID.BEACON);
+    this.raw(centreX, isle.top + 2, centreZ, ID.PALE);
+    this.raw(centreX, isle.top + 3, centreZ, ID.BEACON);
     for (const [dx, dz] of [[-2, -2], [2, -2], [-2, 2], [2, 2]]) {
-      this.raw(cx + dx, isle.top + 1, cz + dz, ID.MOSS);
-      this.raw(cx + dx, isle.top + 2, cz + dz, ID.PALE);
+      this.raw(centreX + dx, isle.top + 1, centreZ + dz, ID.MOSS);
+      this.raw(centreX + dx, isle.top + 2, centreZ + dz, ID.PALE);
     }
-    isle.beaconCell = { x: cx, y: isle.top + 3, z: cz };
-    isle.beaconBase = { x: cx, y: isle.top + 1, z: cz };
+    isle.beaconCell = { x: centreX, y: isle.top + 3, z: centreZ };
+    isle.beaconBase = { x: centreX, y: isle.top + 1, z: centreZ };
   }
 
   /**
-   * A slow sea of lava six blocks under the crossing to the beacon. It fills only empty sky, so
-   * the islands hang above it and the bridge is the only way across.
+   * A slow sea of lava six blocks under the crossing to the beacon. It fills only empty sky, so the
+   * islands hang above it and the bridge is the only way across.
    */
   buildLavaSea() {
-    const cx = 49.5;
-    const cz = 45.5;
-    const r = 7.4;
+    const centreX = 49.5;
+    const centreZ = 45.5;
+    const reach = 7.4;
     for (let y = 22; y >= 21; y -= 1) {
-      for (let x = Math.floor(cx - r); x <= Math.ceil(cx + r); x += 1) {
-        for (let z = Math.floor(cz - r); z <= Math.ceil(cz + r); z += 1) {
-          if (Math.hypot(x - cx, z - cz) > r) continue;
+      for (let x = Math.floor(centreX - reach); x <= Math.ceil(centreX + reach); x += 1) {
+        for (let z = Math.floor(centreZ - reach); z <= Math.ceil(centreZ + reach); z += 1) {
+          if (Math.hypot(x - centreX, z - centreZ) > reach) continue;
           if (this.get(x, y, z) === ID.AIR) this.raw(x, y, z, ID.LAVA);
         }
       }
@@ -446,24 +449,24 @@ export class World {
   }
 
   scatterIslets() {
-    const rng = makeRng(this.seed ^ 0x51ed2701);
+    const islandRng = makeRng(this.seed ^ 0x51ed2701);
     const spots = [
       [-26, -10, 12, 2.8], [22, -26, 38, 2.2], [-20, 30, 44, 3.2],
       [34, 18, 16, 2.0], [-38, 8, 28, 2.4], [6, -38, 52, 3.0],
     ];
     for (const [dx, dz, y, r] of spots) {
-      const cx = Math.round(ISLES.home.x + dx);
-      const cz = Math.round(ISLES.home.z + dz);
-      if (cx < 4 || cz < 4 || cx > this.sx - 5 || cz > this.sz - 5) continue;
+      const centreX = Math.round(ISLES.home.x + dx);
+      const centreZ = Math.round(ISLES.home.z + dz);
+      if (centreX < 4 || centreZ < 4 || centreX > this.sx - 5 || centreZ > this.sz - 5) continue;
       // One radius per islet, not one per cell: a decorative islet should be a small coherent disc
       // in the haze, not a speckled cloud of single blocks.
-      const rad = r * (0.82 + rng() * 0.26);
-      for (let x = Math.floor(cx - r - 1); x <= Math.ceil(cx + r + 1); x += 1) {
-        for (let z = Math.floor(cz - r - 1); z <= Math.ceil(cz + r + 1); z += 1) {
-          const d = Math.hypot(x - cx, z - cz);
-          if (d > rad) continue;
-          const depth = 1 + Math.round(Math.pow(1 - d / rad, 0.8) * (3 + rng() * 4));
-          this.raw(x, y, z, rng() < 0.35 ? ID.MOSS : ID.GRASS);
+      const rim = r * (0.82 + islandRng() * 0.26);
+      for (let x = Math.floor(centreX - r - 1); x <= Math.ceil(centreX + r + 1); x += 1) {
+        for (let z = Math.floor(centreZ - r - 1); z <= Math.ceil(centreZ + r + 1); z += 1) {
+          const dist = Math.hypot(x - centreX, z - centreZ);
+          if (dist > rim) continue;
+          const depth = 1 + Math.round(Math.pow(1 - dist / rim, 0.8) * (3 + islandRng() * 4));
+          this.raw(x, y, z, islandRng() < 0.35 ? ID.MOSS : ID.GRASS);
           for (let dy = 1; dy <= depth; dy += 1) {
             this.raw(x, y - dy, z, dy > depth - 2 ? ID.DEEP : ID.STONE);
           }
@@ -477,16 +480,16 @@ export class World {
     this.crustCells.length = 0;
     for (const isle of this.isles) {
       if (isle.kind === 'beacon') continue;
-      const keys = new Set();
-      const r = Math.ceil(isle.r) + 3;
-      for (let x = Math.floor(isle.x - r); x <= Math.ceil(isle.x + r); x += 1) {
-        for (let z = Math.floor(isle.z - r); z <= Math.ceil(isle.z + r); z += 1) {
+      const seen = new Set();
+      const reach = Math.ceil(isle.r) + 3;
+      for (let x = Math.floor(isle.x - reach); x <= Math.ceil(isle.x + reach); x += 1) {
+        for (let z = Math.floor(isle.z - reach); z <= Math.ceil(isle.z + reach); z += 1) {
           const id = this.get(x, isle.top, z);
-          if (id === ID.AIR || isTreeBlock(id) || id === ID.EMBER || id === ID.BEACON) continue;
+          if (id === ID.AIR || isWood(id) || id === ID.EMBER || id === ID.BEACON) continue;
           if (isle.kind === 'home' && this.inHouse(x, z)) continue;
           const k = keyOf(x, isle.top, z);
-          if (keys.has(k)) continue;
-          keys.add(k);
+          if (seen.has(k)) continue;
+          seen.add(k);
           this.crustCells.push({ x, y: isle.top, z, isle: isle.kind });
         }
       }
@@ -499,13 +502,13 @@ export class World {
    */
   countCrust() {
     if (this.standingCache !== null) return this.standingCache;
-    let n = 0;
+    let standing = 0;
     for (const cell of this.crustCells) {
       const id = this.get(cell.x, cell.y, cell.z);
-      if (id !== ID.AIR && !isTreeBlock(id)) n += 1;
+      if (id !== ID.AIR && !isWood(id)) standing += 1;
     }
-    this.standingCache = n;
-    return n;
+    this.standingCache = standing;
+    return standing;
   }
 
   integrity() {
@@ -546,33 +549,33 @@ export function raycast(world, origin, dir, maxDist = 6) {
   const invX = dir[0] !== 0 ? Math.abs(1 / dir[0]) : Infinity;
   const invY = dir[1] !== 0 ? Math.abs(1 / dir[1]) : Infinity;
   const invZ = dir[2] !== 0 ? Math.abs(1 / dir[2]) : Infinity;
-  let tMaxX = dir[0] !== 0 ? ((stepX > 0 ? x + 1 - origin[0] : origin[0] - x) * invX) : Infinity;
-  let tMaxY = dir[1] !== 0 ? ((stepY > 0 ? y + 1 - origin[1] : origin[1] - y) * invY) : Infinity;
-  let tMaxZ = dir[2] !== 0 ? ((stepZ > 0 ? z + 1 - origin[2] : origin[2] - z) * invZ) : Infinity;
+  let nextX = dir[0] !== 0 ? ((stepX > 0 ? x + 1 - origin[0] : origin[0] - x) * invX) : Infinity;
+  let nextY = dir[1] !== 0 ? ((stepY > 0 ? y + 1 - origin[1] : origin[1] - y) * invY) : Infinity;
+  let nextZ = dir[2] !== 0 ? ((stepZ > 0 ? z + 1 - origin[2] : origin[2] - z) * invZ) : Infinity;
   let normal = [0, 0, 0];
-  let t = 0;
+  let travelled = 0;
   for (let guard = 0; guard < 128; guard += 1) {
     if (world.isSolid(x, y, z)) {
-      return { x, y, z, id: world.get(x, y, z), normal, distance: t };
+      return { x, y, z, id: world.get(x, y, z), normal, distance: travelled };
     }
     // Step into whichever neighbouring cell plane the ray reaches first.
-    if (tMaxX < tMaxY && tMaxX < tMaxZ) {
+    if (nextX < nextY && nextX < nextZ) {
       x += stepX;
-      t = tMaxX;
-      tMaxX += invX;
+      travelled = nextX;
+      nextX += invX;
       normal = [-stepX, 0, 0];
-    } else if (tMaxY < tMaxZ) {
+    } else if (nextY < nextZ) {
       y += stepY;
-      t = tMaxY;
-      tMaxY += invY;
+      travelled = nextY;
+      nextY += invY;
       normal = [0, -stepY, 0];
     } else {
       z += stepZ;
-      t = tMaxZ;
-      tMaxZ += invZ;
+      travelled = nextZ;
+      nextZ += invZ;
       normal = [0, 0, -stepZ];
     }
-    if (t > maxDist) return null;
+    if (travelled > maxDist) return null;
   }
   return null;
 }

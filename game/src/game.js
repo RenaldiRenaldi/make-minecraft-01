@@ -1,7 +1,16 @@
-// SKYFALL KEEP, the game itself: one world, one player, one crumble clock, and a small state
-// machine (title, play, pause, end). This file owns the run, the bag of blocks, mining and placing,
-// the embers, and the two ways to lose. Rendering is handed to the renderer; the interface to the
-// HUD; the edge collapse clock to Crumble.
+// SKYFALL KEEP — the run itself: rules, clock, bag and outcome.
+//
+// This file owns everything that happens between pressing Play and the end card: the seven build
+// slots and the counts behind them, the pickaxe and the hammer, the three embers on the middle
+// isle, the gold under the keep, the two ways to lose and the one way to win. Rendering belongs to
+// renderer.js, the interface to hud.js and the collapse clock to crumble.js; what lives here is
+// only the rules that tie those three together.
+//
+// Two conventions hold throughout:
+//   * every helper takes seconds, never frames, and a stalled tab's delta is clamped before it is
+//     used, so a backgrounded page cannot fast-forward a run when the player comes back to it;
+//   * a staged screenshot (?shot=) drives the same functions as live play — freeze() stops the
+//     clock and nothing else. No frame in this game is drawn from invented state.
 
 import {
   BEACON_EMBERS, BEACON_RANGE, BEST_KEY, BLOCKS, CRUMBLE, HINT_SECONDS, HOTBAR, ID, ISLES,
@@ -14,21 +23,52 @@ import { Pig } from './pig.js';
 import { Miner } from './miner.js';
 import { atmosphere, caveAtmosphere } from './atmosphere.js';
 
-const START_COUNTS = HOTBAR.map((id) => {
+/** The longest slice of time one frame may advance: a tab that slept gets one step, not ten. */
+const MAX_STEP = 0.05;
+
+/** How far a mining swing can be drawn before the block actually gives way. */
+const MINE_STAGES = 4;
+/** Seconds between two pickaxe sounds while the button is held (so it does not buzz). */
+const MINE_SOUND_GAP = 0.11;
+
+/** The cloud field drifts east and wraps: past this x it re-enters well west of the keep. */
+const CLOUD_WRAP_AT = 104;
+const CLOUD_RETURN_X = -8;
+
+/** The bag a fresh keep starts with, in hotbar order; every other slot starts empty. */
+const STARTING_COUNTS = HOTBAR.map((id) => {
   if (id === ID.PLANK) return START.planks;
   if (id === ID.DIRT) return START.dirt;
   if (id === ID.STONE) return START.stone;
   return 0;
 });
 
-const readBest = () => {
+/**
+ * The best integrity held so far, from the last run that ended. Storage can be denied (private
+ * mode, an embedded frame), and a best score is never worth throwing a run away for.
+ */
+function readBest() {
   try {
     const value = Number(localStorage.getItem(BEST_KEY));
     return Number.isFinite(value) && value > 0 ? value : null;
   } catch {
     return null;
   }
-};
+}
+
+function saveBest(value) {
+  try {
+    localStorage.setItem(BEST_KEY, String(value));
+  } catch {
+    // Nothing to do: the run still ends, the record just does not survive a reload.
+  }
+}
+
+/** Clamp one frame's delta into [0, MAX_STEP]; NaN (a first frame on some browsers) becomes 0. */
+function clampStep(dt) {
+  const value = Number.isFinite(dt) ? dt : 0;
+  return Math.min(MAX_STEP, Math.max(0, value));
+}
 
 export class Game {
   constructor({ canvas, renderer, hud, input, sfx, seed = 7 }) {
@@ -38,13 +78,17 @@ export class Game {
     this.input = input;
     this.sfx = sfx;
     this.seed = seed;
+
     this.mode = 'title';
+    /** True while a screenshot stage is posed: the clock and all input are stopped. */
     this.staging = false;
+    /** One clock for clouds, shake, glow and every other cosmetic wobble. */
     this.titleTime = 0;
     this.best = readBest();
     this.clouds = this.makeClouds();
 
     this.resetRun();
+    // resetRun() leaves the run ready to start; the title card is the state until Play is pressed.
     this.mode = 'title';
     this.hud.setHudVisible(false);
     this.hud.showTitle(this.best);
@@ -52,7 +96,13 @@ export class Game {
     this.bindInput();
   }
 
-  /** A fresh keep. Everything a run owns is rebuilt, so restart is honest. */
+  // -------------------------------------------------------------------------------------------
+  // A run
+
+  /**
+   * A fresh keep. Everything a run owns is rebuilt here, which is what makes Restart honest: no
+   * count, no ember, no falling block and no warning survives from the previous attempt.
+   */
   resetRun() {
     this.world = new World(this.seed);
     this.player = new Player(this.world);
@@ -61,40 +111,61 @@ export class Game {
     // The mine's last shift, still burning at the seam. Scenery: nothing collides with him.
     this.miner = new Miner(this.world);
     this.renderer.rebuildAll(this.world);
-    this.counts = START_COUNTS.slice();
+
+    this.counts = STARTING_COUNTS.slice();
     this.slot = 0;
     this.embers = 0;
     this.gold = 0;
     this.underground = false;
+
+    /** The three ember sites, so a collected one is never counted twice. */
     this.emberSites = this.world.middleEmbers.map((ember) => ({ ...ember, taken: false }));
+    /** Every turf cell the island counts as its own: a set, so a placement can test membership. */
+    this.crustKeys = new Set(this.world.crustCells.map((cell) => keyOf(cell.x, cell.y, cell.z)));
+
     this.time = 0;
     this.peakIntegrity = this.world.integrity();
     this.fallen = 0;
     this.repaired = 0;
     this.collapses = 0;
+
+    /** The swing in progress: which cell, how far into it, and the pause after a break. */
     this.mining = { key: '', progress: 0, stage: 0, id: 0, cooldown: 0 };
+    this.hit = null;
     this.placeCooldown = 0;
+    this.mineSound = 0;
+
     this.particles = [];
     this.promptTimer = 0;
     this.promptText = '';
     this.hintTimer = HINT_SECONDS;
     this.outcome = null;
     this.shake = 0;
-    this.mineSound = 0;
     this.bagDirty = true;
+
+    /** Onboarding flags: each one silences the hint that taught it. */
     this.moved = false;
     this.placedOnce = false;
     this.minedOnce = false;
     this.jumpedOnce = false;
+    this.jumpQueued = false;
     this.beaconCrackle = 0;
   }
 
+  /**
+   * The cloud field is cosmetic and never touches the run: fixed count, fixed layering, drifting
+   * east and wrapping round. It has its own tiny generator so a run's look does not depend on the
+   * order the world happened to draw its own numbers in.
+   */
   makeClouds() {
     const clouds = [];
-    let s = 0x9e3779b9;
+    let state = 0x9e3779b9;
     const rand = () => {
-      s ^= s << 13; s ^= s >>> 17; s ^= s << 5; s >>>= 0;
-      return s / 4294967296;
+      state ^= state << 13;
+      state ^= state >>> 17;
+      state ^= state << 5;
+      state >>>= 0;
+      return state / 4294967296;
     };
     for (let i = 0; i < 26; i += 1) {
       clouds.push({
@@ -110,6 +181,9 @@ export class Game {
     return clouds;
   }
 
+  // -------------------------------------------------------------------------------------------
+  // Interface and input wiring
+
   bindUi() {
     const on = (id, fn) => {
       const node = document.getElementById(id);
@@ -119,6 +193,7 @@ export class Game {
     on('restart-btn', () => this.begin());
     on('resume-btn', () => this.resume());
     on('pause-restart', () => this.begin());
+    // A run must not keep crumbling behind another tab: losing the page to the background pauses.
     document.addEventListener('visibilitychange', () => {
       if (document.hidden && this.mode === 'play') this.pause();
     });
@@ -128,6 +203,8 @@ export class Game {
     this.input.handlers.lockRequest = () => {
       if (this.mode === 'play') this.input.requestLock();
     };
+    // Losing the mouse is how a browser says "you are not playing any more"; treat it as a pause
+    // rather than as a frozen view, except while a screenshot is being posed.
     this.input.handlers.lockChange = (locked) => {
       if (!locked && this.mode === 'play' && !this.staging) this.pause();
     };
@@ -135,6 +212,9 @@ export class Game {
       this.hud.toast('Click the view to capture the mouse', 'warn');
     };
   }
+
+  // -------------------------------------------------------------------------------------------
+  // The four states: title, play, pause, end
 
   begin() {
     this.sfx.unlock();
@@ -165,24 +245,26 @@ export class Game {
     this.input.requestLock();
   }
 
+  /**
+   * End the run once. `win` is the beacon, otherwise `reason` says how it went wrong ('void' for a
+   * fall, 'collapse' for the island finally going). A best is recorded from the peak integrity the
+   * run ever held, so a good early hold is not erased by the ending.
+   */
   finish(win, reason = '') {
     if (this.mode === 'end') return;
     this.mode = 'end';
     this.outcome = { win, reason };
     this.input.exitLock();
-    const integrity = this.world.integrity();
+
     if (this.best === null || this.peakIntegrity > this.best) {
       this.best = Math.round(this.peakIntegrity);
-      try {
-        localStorage.setItem(BEST_KEY, String(this.best));
-      } catch {
-        // Storage can be denied; the run still ends normally.
-      }
+      saveBest(this.best);
     }
+
     this.hud.showEnd({
       win,
       reason,
-      integrity,
+      integrity: this.world.integrity(),
       time: this.time,
       embers: this.embers,
       best: this.best,
@@ -191,27 +273,35 @@ export class Game {
     else this.sfx.lose();
   }
 
+  // -------------------------------------------------------------------------------------------
+  // The frame
+
   update(dt) {
-    const step = Math.min(0.05, Math.max(0, dt));
+    const step = clampStep(dt);
     this.titleTime += step;
     for (const cloud of this.clouds) {
       cloud.x += cloud.drift * step;
-      if (cloud.x > 104) cloud.x = -8;
+      if (cloud.x > CLOUD_WRAP_AT) cloud.x = CLOUD_RETURN_X;
     }
 
     if (this.mode === 'title') {
+      // The title is a live establishing shot: the pig wanders behind the poster and the camera
+      // drifts on a short arc, so the world is already running when the player presses Play.
       this.pig.update(step);
       this.updateTitleCamera();
       return;
     }
+
     if (this.mode === 'pause') {
-      // Escape is the same key that opened the pause card, so it has to close it again.
+      // Escape is the key that opened the pause card, so it has to close it again.
       if (this.input.drainActions().includes('Escape')) this.resume();
       return;
     }
+
     if (this.staging) return;
+
     if (this.mode === 'end') {
-      if (!this.staging) this.updateParticles(step);
+      this.updateParticles(step);
       if (this.input.drainActions().includes('KeyR')) this.begin();
       return;
     }
@@ -219,6 +309,7 @@ export class Game {
     const actions = this.input.drainActions();
     this.handleLook();
     this.handleActions(actions);
+    // A key in that batch may have paused or ended the run; either way this frame is over.
     if (this.mode !== 'play') return;
 
     this.time += step;
@@ -231,22 +322,7 @@ export class Game {
     this.miner.update(step);
     this.underground = this.world.undergroundAt(this.player.eye());
     this.shake = Math.max(0, this.shake - step * 2.4);
-
-    if (!this.staging) {
-      this.crumble.update(step, this.player.pos, {
-        // Handing the crumble the view direction lets it mark the rim the player is facing, so a
-        // collapse is normally one they can see coming rather than one behind their back.
-        look: this.player.lookDir(),
-        onWarn: () => this.sfx.warn(),
-        onCollapse: () => {
-          this.collapses += 1;
-          this.shake = 0.7;
-          this.hud.flash();
-          this.sfx.collapse();
-          this.hud.banner('Edge collapsed', true);
-        },
-      });
-    }
+    this.updateCrumble(step);
 
     const integrity = this.world.integrity();
     this.peakIntegrity = Math.max(this.peakIntegrity, integrity);
@@ -265,13 +341,32 @@ export class Game {
     this.updateHud(integrity);
   }
 
+  /**
+   * One step of the collapse clock. The hooks are how the clock gets a voice and a camera shake
+   * without crumble.js ever learning what a speaker or a screen is.
+   */
+  updateCrumble(step) {
+    this.crumble.update(step, this.player.pos, {
+      // The view direction lets the rim the player is watching be the rim that fails first.
+      look: this.player.lookDir(),
+      onWarn: () => this.sfx.warn(),
+      onCollapse: () => {
+        this.collapses += 1;
+        this.shake = 0.7;
+        this.hud.flash();
+        this.sfx.collapse();
+        this.hud.banner('Edge collapsed', true);
+      },
+    });
+  }
+
   handleLook() {
     const look = this.input.drainLook();
-    if (look.dx || look.dy) {
-      this.player.yaw += look.dx * PLAYER.lookSpeed;
-      this.player.pitch = Math.max(-1.45, Math.min(1.45, this.player.pitch - look.dy * PLAYER.lookSpeed));
-      this.looked = true;
-    }
+    if (!look.dx && !look.dy) return;
+    this.player.yaw += look.dx * PLAYER.lookSpeed;
+    // Pitch stops just short of straight up and straight down: a camera that flips over is a
+    // bigger surprise than any collapse.
+    this.player.pitch = Math.max(-1.45, Math.min(1.45, this.player.pitch - look.dy * PLAYER.lookSpeed));
   }
 
   handleActions(actions) {
@@ -282,9 +377,9 @@ export class Game {
         continue;
       }
       if (this.mode !== 'play') continue;
+
       if (code === 'Space') {
         this.jumpQueued = true;
-        this.jumped = true;
       } else if (code === 'KeyE') {
         this.tryBeacon();
       } else if (code === 'KeyM') {
@@ -292,12 +387,13 @@ export class Game {
         this.hud.toast(muted ? 'Sound off' : 'Sound on');
       } else if (code.startsWith('Digit')) {
         const n = Number(code.slice(5));
-        if (n >= 1 && n <= HOTBAR.length) {
+        if (n >= 1 && n <= HOTBAR.length && n - 1 !== this.slot) {
           this.slot = n - 1;
           this.hud.swing('place');
         }
       }
     }
+
     const wheel = this.input.drainWheel();
     if (wheel !== 0 && this.mode === 'play') {
       this.slot = (this.slot + (wheel > 0 ? 1 : HOTBAR.length - 1)) % HOTBAR.length;
@@ -316,6 +412,7 @@ export class Game {
     };
     this.jumpQueued = false;
     if (controls.forward || controls.back || controls.left || controls.right) this.moved = true;
+
     const events = [];
     this.player.update(dt, controls, events);
     for (const event of events) {
@@ -327,58 +424,80 @@ export class Game {
     }
   }
 
+  // -------------------------------------------------------------------------------------------
+  // Picking, mining and placing
+
   target() {
-    const eye = this.player.eye();
-    return raycast(this.world, eye, this.player.lookDir(), PLAYER.reach);
+    return raycast(this.world, this.player.eye(), this.player.lookDir(), PLAYER.reach);
+  }
+
+  /** Drop the swing and any post-break pause; used whenever the pickaxe is not on a block. */
+  resetMining() {
+    this.mining.progress = 0;
+    this.mining.key = '';
+    this.mining.cooldown = 0;
   }
 
   updateMining(dt) {
     const hit = this.target();
     this.hit = hit;
     const mining = this.mining;
-    const holds = this.input.buttons[0];
-    if (!hit || !holds) {
-      mining.progress = 0;
-      mining.key = '';
-      mining.cooldown = 0;
+
+    if (!hit || !this.input.buttons[0]) {
+      this.resetMining();
       this.hud.setCrosshair(false);
       return;
     }
+
+    // Aiming at a different cell starts a fresh swing; aiming at the same one keeps its progress,
+    // which is what makes a held button feel like one continuous cut.
     if (mining.key !== keyOf(hit.x, hit.y, hit.z)) {
       mining.key = keyOf(hit.x, hit.y, hit.z);
       mining.progress = 0;
       mining.cooldown = 0;
       mining.id = hit.id;
     }
+
     this.minedOnce = true;
     this.hud.setCrosshair(true);
+
+    // After a break the pickaxe rests for a moment; a held button must not machine-gun blocks.
     if (mining.cooldown > 0) {
       mining.cooldown -= dt;
       return;
     }
+
     mining.progress += dt;
-    const stage = Math.min(3, Math.floor((mining.progress / MINE_TIME) * 4));
+    const stage = Math.min(MINE_STAGES - 1, Math.floor((mining.progress / MINE_TIME) * MINE_STAGES));
+    mining.stage = stage;
+
     this.mineSound -= dt;
     if (this.mineSound <= 0 && mining.progress > 0) {
-      this.mineSound = 0.11;
+      this.mineSound = MINE_SOUND_GAP;
       this.sfx.mine(stage);
       this.hud.swing('mine');
     }
+
     if (mining.progress >= MINE_TIME) {
       this.breakBlock(hit);
-      mining.progress = 0;
+      this.resetMining();
       mining.cooldown = MINE_REPEAT;
-      mining.key = '';
     }
   }
 
+  /**
+   * Take one block out of the world. Embers and gold are collectibles with their own handling;
+   * the beacon core refuses; everything else drops the block its definition names.
+   */
   breakBlock(hit) {
     const key = keyOf(hit.x, hit.y, hit.z);
+
     if (hit.id === ID.BEACON) {
       this.hud.toast('The beacon core will not break', 'warn');
       this.sfx.deny();
       return;
     }
+
     if (hit.id === ID.EMBER) {
       this.world.set(hit.x, hit.y, hit.z, ID.AIR);
       const site = this.emberSites.find((s) => !s.taken && s.x === hit.x && s.y === hit.y && s.z === hit.z);
@@ -386,12 +505,16 @@ export class Game {
       this.embers = Math.min(BEACON_EMBERS, this.embers + 1);
       this.sfx.ember();
       this.hud.banner(`Ember ${this.embers} of ${BEACON_EMBERS}`, false);
-      this.hud.toast(this.embers >= BEACON_EMBERS ? 'All three embers charged — light the beacon' : 'Ember taken · find the next one', '');
+      this.hud.toast(
+        this.embers >= BEACON_EMBERS ? 'All three embers charged — light the beacon' : 'Ember taken · find the next one',
+        '',
+      );
       this.spawnDebris(hit.x, hit.y, hit.z, ID.EMBER, 10, true);
       return;
     }
+
     if (hit.id === ID.GOLD) {
-      // Gold is a collectible, not a build block: it never enters the hotbar, it is counted.
+      // Gold is a score, not a building block: it is counted on the HUD and never enters the bag.
       this.world.set(hit.x, hit.y, hit.z, ID.AIR);
       this.world.placedSites.delete(key);
       this.gold += 1;
@@ -400,6 +523,7 @@ export class Game {
       this.spawnDebris(hit.x, hit.y, hit.z, ID.GOLD, 9, false);
       return;
     }
+
     const def = BLOCKS[hit.id];
     this.world.set(hit.x, hit.y, hit.z, ID.AIR);
     this.world.placedSites.delete(key);
@@ -422,35 +546,57 @@ export class Game {
     this.attemptPlace(hit);
   }
 
+  /**
+   * Put the selected slot's block against the face the crosshair is on. A placement can fail three
+   * ways — no room, no block, or a block that would land inside the player — and each failure says
+   * so instead of silently doing nothing.
+   */
   attemptPlace(hit) {
     const id = HOTBAR[this.slot];
-    const cell = { x: hit.x + hit.normal[0], y: hit.y + hit.normal[1], z: hit.z + hit.normal[2] };
+    const cell = {
+      x: hit.x + hit.normal[0],
+      y: hit.y + hit.normal[1],
+      z: hit.z + hit.normal[2],
+    };
+
     if (!this.world.inside(cell.x, cell.y, cell.z) || this.world.isSolid(cell.x, cell.y, cell.z)) return;
+
     if (this.overlapsPlayer(cell)) {
       this.hud.toast('Too close to place there', 'warn');
       this.sfx.deny();
       return;
     }
+
     if (this.counts[this.slot] <= 0) {
       this.hud.toast(`No ${BLOCKS[id].name} left — mine some turf`, 'bad');
       this.hud.denySlot(this.slot);
       this.sfx.deny();
       return;
     }
+
     this.world.set(cell.x, cell.y, cell.z, id);
     this.counts[this.slot] -= 1;
-    this.world.placedSites.set(keyOf(cell.x, cell.y, cell.z), this.crumble.clock);
-    const savedKey = keyOf(cell.x, cell.y, cell.z);
-    if (this.crumble.warnings.has(savedKey)) {
-      this.crumble.warnings.delete(savedKey);
+    const placedKey = keyOf(cell.x, cell.y, cell.z);
+    // A placed block is safe from the crumble for a grace period, so a repair is worth making.
+    this.world.placedSites.set(placedKey, this.crumble.clock);
+
+    // A block on a marked cell cancels the warning outright: the repair is the counter-play, and
+    // it should feel immediate rather than merely buying time.
+    if (this.crumble.warnings.has(placedKey)) {
+      this.crumble.warnings.delete(placedKey);
       this.hud.banner('Edge saved', false);
     }
-    if (this.world.islandAtTop(cell.x, cell.z)) this.repaired += 1;
+
+    // Only a block set back into the island's top layer counts as a repair; a plank out over the
+    // void is a bridge, and the HUD's "blocks repaired" should say what it means.
+    if (this.crustKeys.has(placedKey)) this.repaired += 1;
+
     this.placedOnce = true;
     this.sfx.place();
     this.hud.swing('place');
   }
 
+  /** Would a block in this cell intersect the player's body? */
   overlapsPlayer(cell) {
     const r = PLAYER.radius;
     const [px, py, pz] = this.player.pos;
@@ -461,8 +607,12 @@ export class Game {
     );
   }
 
+  // -------------------------------------------------------------------------------------------
+  // Debris
+
   spawnDebris(x, y, z, id, count, glow) {
     for (let i = 0; i < count; i += 1) {
+      const spread = glow ? 0.15 : 0.13 + Math.random() * 0.1;
       this.particles.push({
         x: x + 0.2 + Math.random() * 0.6,
         y: y + 0.2 + Math.random() * 0.6,
@@ -473,7 +623,8 @@ export class Game {
         rx: Math.random() * 6,
         ry: Math.random() * 6,
         life: 0.9 + Math.random() * 0.8,
-        id, scale: glow ? 0.15 : 0.13 + Math.random() * 0.1,
+        id,
+        scale: spread,
         glow: Boolean(glow),
       });
     }
@@ -493,45 +644,50 @@ export class Game {
     }
   }
 
+  // -------------------------------------------------------------------------------------------
+  // The beacon and the title camera
+
+  /** Light the beacon, if this is close enough and carries all three embers. */
   tryBeacon() {
-    const beacon = this.world.beacon;
-    const dx = beacon.x + 0.5 - this.player.pos[0];
-    const dz = beacon.z + 0.5 - this.player.pos[2];
-    const flat = Math.hypot(dx, dz);
-    if (flat > BEACON_RANGE + 1.6) {
+    if (!this.nearBeacon(BEACON_RANGE + 1.6)) {
       this.hud.toast('Too far from the beacon core', 'warn');
       return;
     }
     if (this.embers < BEACON_EMBERS) {
-      this.hud.toast(`The beacon needs ${BEACON_EMBERS - this.embers} more ember${BEACON_EMBERS - this.embers === 1 ? '' : 's'}`, 'warn');
+      const missing = BEACON_EMBERS - this.embers;
+      this.hud.toast(`The beacon needs ${missing} more ember${missing === 1 ? '' : 's'}`, 'warn');
       return;
     }
     this.finish(true, 'beacon');
   }
 
-  nearBeacon() {
+  /** Flat distance from the player to the beacon core, in blocks. */
+  beaconDistance() {
     const beacon = this.world.beacon;
-    return Math.hypot(beacon.x + 0.5 - this.player.pos[0], beacon.z + 0.5 - this.player.pos[2]) < BEACON_RANGE + 2;
+    return Math.hypot(beacon.x + 0.5 - this.player.pos[0], beacon.z + 0.5 - this.player.pos[2]);
+  }
+
+  nearBeacon(range = BEACON_RANGE + 2) {
+    return this.beaconDistance() < range;
   }
 
   /**
-   * The title screen is an establishing shot: home isle in the near left, the middle isle and its
-   * embers beyond it, and the beacon beam on the right, with the camera drifting on a short arc.
+   * The title screen is an establishing shot: the home isle carrying the poster copy, the middle
+   * isle and its embers beyond it, and the beacon beam rising on the open right, with the camera
+   * drifting on a short arc so the island is visibly alive before the player touches a key.
    */
   updateTitleCamera() {
     const t = this.titleTime * 0.05;
     const middle = ISLES.middle;
-    // South of the keep, level with the island tops: home isle behind the poster copy, the middle
-    // isle in the middle, and the beacon beam rising on the open right.
     const eye = [
       middle.x + Math.cos(t) * 3.5,
       31 + Math.sin(t * 0.7) * 1.0,
       middle.z - 36 + Math.sin(t) * 3.5,
     ];
-    const target = [middle.x + 20, 27, middle.z + 8];
-    this.camera = { eye, dir: this.dirBetween(eye, target) };
+    this.camera = { eye, dir: this.dirBetween(eye, [middle.x + 20, 27, middle.z + 8]) };
   }
 
+  /** Unit vector from a to b, with a safe fallback for a zero-length pair. */
   dirBetween(a, b) {
     const dx = b[0] - a[0];
     const dy = b[1] - a[1];
@@ -540,13 +696,11 @@ export class Game {
     return [dx / len, dy / len, dz / len];
   }
 
+  // -------------------------------------------------------------------------------------------
+  // Interface updates
+
   updateHud(integrity) {
     const sky = atmosphere(integrity);
-    const beacon = this.world.beacon;
-    const dist = Math.round(Math.hypot(
-      beacon.x + 0.5 - this.player.pos[0],
-      beacon.z + 0.5 - this.player.pos[2],
-    ));
     this.hud.update({
       mode: this.mode,
       integrity,
@@ -555,7 +709,7 @@ export class Game {
       front: this.crumble.warningCount() + this.crumble.front.length,
       nextIn: this.crumble.nextIn(),
       gap: this.crumble.gap,
-      beaconDistance: dist,
+      beaconDistance: Math.round(this.beaconDistance()),
       embers: this.embers,
       maxEmbers: BEACON_EMBERS,
       gold: this.gold,
@@ -570,43 +724,54 @@ export class Game {
     });
   }
 
+  /** The world caches this count, so asking every frame costs nothing. */
   countStanding() {
-    // The world keeps this count cached; the HUD can ask every frame for free.
     return this.world.countCrust();
   }
 
+  /**
+   * One prompt at a time, in the order a new player actually meets the game: move, mine, jump,
+   * place, then the objective. The order matters — the aim is that the very first thing on screen
+   * is the one thing worth doing next, not the arrival of a clock.
+   */
   updatePrompts() {
     let text = null;
     let go = false;
-    const near = this.nearBeacon();
+
     if (this.underground) {
       text = 'Gold in the rock — hold <kbd>LMB</kbd> to mine the seam';
-    } else if (near && this.embers >= BEACON_EMBERS) {
+    } else if (this.nearBeacon() && this.embers >= BEACON_EMBERS) {
       text = 'Press <kbd>E</kbd> to light the beacon';
       go = true;
-    } else if (this.embers >= BEACON_EMBERS) {
-      text = 'Bridge to the beacon — follow the golden beam';
-    } else if (this.time > 20 || this.embers > 0) {
-      text = 'Mine the <b>three embers</b> on the middle isle';
-    } else if (this.time > 14 && !this.placedOnce) {
-      text = 'Right-click to place a block · repair the edge';
-    } else if (this.time > 9 && !this.jumpedOnce) {
-      text = 'Press <kbd>Space</kbd> again in mid-air to double-jump';
-    } else if (this.time > 4 && !this.minedOnce) {
-      text = 'Hold <kbd>LMB</kbd> to mine the turf';
     } else if (!this.moved) {
       text = 'Move with <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> — the edge is already cracking';
+    } else if (!this.minedOnce) {
+      text = 'Hold <kbd>LMB</kbd> to mine the turf';
+    } else if (!this.jumpedOnce) {
+      text = 'Press <kbd>Space</kbd> again in mid-air to double-jump';
+    } else if (!this.placedOnce) {
+      text = 'Right-click to place a block · repair the edge';
+    } else if (this.embers >= BEACON_EMBERS) {
+      text = 'Bridge to the beacon — follow the golden beam';
+    } else if (this.time > 8 || this.embers > 0) {
+      text = 'Mine the <b>three embers</b> on the middle isle';
     }
+
     if (this.staging) text = null;
     if (text !== this.promptText) {
       this.promptText = text;
       this.hud.prompt(text, go);
     }
   }
+
+  // -------------------------------------------------------------------------------------------
+  // Drawing
+
   render() {
     const integrity = this.world.integrity();
     let eye;
     let dir;
+
     if (this.mode === 'title') {
       eye = this.camera ? this.camera.eye : [40, 40, 40];
       dir = this.camera ? this.camera.dir : [0, -0.5, 0];
@@ -614,6 +779,7 @@ export class Game {
       eye = this.player.eye();
       dir = this.player.lookDir();
       if (this.shake > 0.01) {
+        // A collapse shakes the camera, not the world: three cheap detuned sines are enough.
         const s = this.shake * 0.09;
         eye = [
           eye[0] + Math.sin(this.titleTime * 61) * s,
@@ -623,39 +789,43 @@ export class Game {
       }
     }
 
-    this.renderer.resize(window.innerWidth, window.innerHeight);
-    this.renderer.setCamera(eye, dir);
-    this.renderer.flushDirty(this.world);
+    const renderer = this.renderer;
+    renderer.resize(window.innerWidth, window.innerHeight);
+    renderer.setCamera(eye, dir);
+    renderer.flushDirty(this.world);
 
-    // Light is a place, not a mode: under rock the sun is gone, and the wall torches and the
-    // miner's fire carry the frame. The check is one column of blocks, so it costs nothing.
+    // Light is a place, not a mode: under rock the sun is gone and the wall torches plus the
+    // miner's fire carry the frame. The test is one column of blocks, so it costs nothing.
     const cave = this.world.undergroundAt(eye);
     const air = cave ? caveAtmosphere() : atmosphere(integrity);
-    const torches = cave ? this.world.torchesNear(eye) : [];
 
     const warnings = this.crumble.overlays();
     if (this.mining.progress > 0 && this.hit) {
+      // The block being cut wears the same crack overlay as a collapsing one, grown by the swing.
       warnings.push({
         x: this.hit.x, y: this.hit.y, z: this.hit.z,
-        progress: Math.min(1, this.mining.progress / MINE_TIME), preview: false,
+        progress: Math.min(1, this.mining.progress / MINE_TIME),
+        preview: false,
       });
     }
 
     const cubes = this.crumble.fallingCubes();
     cubes.push(...this.pig.cubes());
     const lights = [];
+
     if (cave) {
-      for (const torch of torches) {
+      for (const torch of this.world.torchesNear(eye)) {
         cubes.push({
           x: torch.x, y: torch.y, z: torch.z, id: ID.TORCH,
           scale: 1, sx: 0.21, sy: 0.52, sz: 0.21, rx: 0, ry: 0, rz: 0,
         });
-        // A torch is warm white, not orange: gold ore has to stay gold under it.
+        // Warm white rather than orange: gold ore has to stay gold under a torch.
         lights.push({ x: torch.x, y: torch.y + 0.2, z: torch.z, range: 7.4, color: [1.0, 0.78, 0.5] });
       }
       cubes.push(...this.miner.cubes());
       lights.push(this.miner.light());
     }
+
     for (const p of this.particles) {
       cubes.push({
         x: p.x, y: p.y, z: p.z, id: p.id,
@@ -674,10 +844,11 @@ export class Game {
       alpha: (charged ? 0.92 : 0.55) + Math.sin(this.titleTime * 2.4) * 0.08,
     };
 
-    this.renderer.draw(this.world, {
+    renderer.draw(this.world, {
       time: this.titleTime,
       atmosphere: air,
       cave,
+      // Four is the shader's fixed light count; the nearest torches are already first.
       lights: lights.slice(0, 4),
       cubes,
       warnings,
@@ -687,10 +858,13 @@ export class Game {
     });
   }
 
-  /**
-   * Screenshot and test staging. Every helper here changes the live run so the shot matches the
-   * real HUD and the real renderer; nothing is drawn twice or faked in an overlay.
-   */
+  // -------------------------------------------------------------------------------------------
+  // Screenshot and test staging
+  //
+  // Every helper below changes the live run and nothing else: the shot that comes out of it is the
+  // real HUD over the real renderer, and the capture tool is only the shutter.
+
+  /** Stop the clock and drop every held key, so nothing drifts while the frame is composed. */
   freeze() {
     this.staging = true;
     this.input.buttons = [false, false];
@@ -698,6 +872,7 @@ export class Game {
     this.input.actions = [];
   }
 
+  /** Stand the player at a spot, looking a given way, feet on the ground unless y is given. */
   teleport(x, z, yaw, pitch = -0.14, y = null) {
     let top = y;
     if (top === null) {
@@ -712,19 +887,23 @@ export class Game {
     this.player.pitch = pitch;
   }
 
-  /** Remove top-layer cells until the integrity bar reads about `target` percent. */
+  /**
+   * Take the keep down to about `target` percent by removing top-layer cells in a fixed order.
+   * `protect` keeps a disc around each {x, z, r} intact, which is how a composed shot keeps the
+   * ground under the camera while the rest of the island tells the story.
+   */
   shock(target, seedOffset = 0, protect = []) {
     const cells = this.world.crustCells;
     const order = [];
     for (let i = 0; i < cells.length; i += 1) {
-      const cell = cells[(i * 37 + seedOffset * 13) % cells.length];
-      order.push(cell);
+      order.push(cells[(i * 37 + seedOffset * 13) % cells.length]);
     }
     for (const cell of order) {
       if (this.world.integrity() <= target) break;
       if (this.world.get(cell.x, cell.y, cell.z) === ID.AIR) continue;
       if (protect.some((p) => Math.hypot(cell.x - p.x, cell.z - p.z) < p.r)) continue;
       this.world.set(cell.x, cell.y, cell.z, ID.AIR);
+      // Some bites take the soil under them too, so the rim reads as bitten rather than planed.
       if (Math.random() < 0.4 && this.world.get(cell.x, cell.y - 1, cell.z) !== ID.AIR) {
         this.world.set(cell.x, cell.y - 1, cell.z, ID.AIR);
       }
@@ -734,15 +913,19 @@ export class Game {
     this.peakIntegrity = this.world.integrity();
   }
 
+  /** Mark cells as cracking, at a chosen point in their warning, without running the clock. */
   debugWarn(cells, progress = 0.35) {
     for (const cell of cells) {
       this.crumble.warnings.set(keyOf(cell.x, cell.y, cell.z), {
-        x: cell.x, y: cell.y, z: cell.z, age: progress * CRUMBLE.warning,
-        progress, id: this.world.get(cell.x, cell.y, cell.z),
+        x: cell.x, y: cell.y, z: cell.z,
+        age: progress * CRUMBLE.warning,
+        progress,
+        id: this.world.get(cell.x, cell.y, cell.z),
       });
     }
   }
 
+  /** Put blocks in the air on their way down; they keep falling once the clock resumes. */
   debugFall(cells) {
     for (const cell of cells) {
       const id = this.world.get(cell.x, cell.y, cell.z) || ID.DIRT;
@@ -750,6 +933,7 @@ export class Game {
     }
   }
 
+  /** Set a block and treat it as freshly placed, so the crumble will leave it alone for a while. */
   debugBlock(x, y, z, id) {
     this.world.set(x, y, z, id);
     this.world.placedSites.set(keyOf(x, y, z), this.crumble.clock);

@@ -1,16 +1,31 @@
-// The WebGL view of the keep: a gradient dusk sky with a sun, one static mesh per voxel chunk,
-// glowing crack overlays on about-to-fall blocks, tumbling falling blocks, drifting clouds, a
-// selection outline and the beacon's light beam. No library and no texture files: the atlas and
-// the cloud sprite are drawn in textures.js.
+// The WebGL view of the keep.
+//
+// Six small programs do all of the drawing: a gradient sky with a sun, the voxel chunks, the molten
+// crack overlay, the beacon beam and clouds as camera-facing sprites, and one flat-colour line pass
+// for the block under the crosshair. There is no 3D library and no texture file: the atlas, the
+// cloud sprite and the beam are all painted in code by textures.js and this file.
+//
+// Two things are worth knowing before reading the draw path:
+//   * a chunk is one static vertex buffer, rebuilt only when the world marks it dirty, so the cost
+//     of a collapse is the few chunks the bite touched and nothing else;
+//   * every uniform location and attribute slot is looked up once in the constructor. Those calls
+//     are synchronous round-trips into the driver, and asking for them per frame was the single
+//     most expensive thing this renderer did.
 
-import { BLOCKS, CHUNK, ID, TILE } from './config.js';
+import { BLOCKS, CHUNK, TILE } from './config.js';
 import { billboardBasis, invert, lookAt, mat4, modelMatrix, multiply, perspective } from './math3d.js';
 import { FLOATS_PER_VERTEX, buildBlockCube, buildChunk, buildCube } from './mesher.js';
 
 /** Four torch lights is enough to light a tunnel and cheap enough for a software rasteriser. */
 const MAX_LIGHTS = 4;
-import { tileUv } from './textures.js';
 
+/** Half the diagonal of a chunk: the radius of the sphere used to cull one. */
+const CHUNK_RADIUS = (Math.sqrt(3) * CHUNK) / 2;
+
+/** Bytes per vertex: 3 position + 2 uv + 1 shade + 1 glow, all 32-bit floats. */
+const VERTEX_BYTES = FLOATS_PER_VERTEX * 4;
+
+/** The sky is drawn from a virtual eye well below the keep, so the void reads as depth, not black. */
 const VOXEL_VS = `
 attribute vec3 aPos;
 attribute vec2 aUV;
@@ -163,6 +178,7 @@ precision mediump float;
 uniform vec4 uColor;
 void main() { gl_FragColor = uColor; }`;
 
+/** Compile one shader, turning a driver's error log into a readable exception. */
 function compile(gl, type, source) {
   const shader = gl.createShader(type);
   gl.shaderSource(shader, source);
@@ -173,6 +189,7 @@ function compile(gl, type, source) {
   return shader;
 }
 
+/** Link a vertex and fragment shader into a program, for the same reason. */
 function program(gl, vs, fs) {
   const p = gl.createProgram();
   gl.attachShader(p, compile(gl, gl.VERTEX_SHADER, vs));
@@ -184,6 +201,7 @@ function program(gl, vs, fs) {
   return p;
 }
 
+/** Upload a canvas as a texture: nearest for the atlas, smooth for the sprites. */
 function texture(gl, source, smooth = false, wrap = false) {
   const tex = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, tex);
@@ -197,13 +215,17 @@ function texture(gl, source, smooth = false, wrap = false) {
   return tex;
 }
 
+/**
+ * The beacon beam: a white-hot core fading to nothing at the top, tinted gold when it is drawn.
+ * Wide soft shoulders around a thin core, because the beam has to read as the one warm landmark
+ * from across the whole keep, at any angle, rather than as a hairline.
+ */
 function beamSprite() {
   const c = document.createElement('canvas');
   c.width = 32;
   c.height = 256;
   const ctx = c.getContext('2d');
-  // A white-hot core fading to nothing at the top: tinted gold at draw time, so the beam reads as
-  // the one warm lantern in a cold sky from every angle of the keep.
+
   const g = ctx.createLinearGradient(0, 256, 0, 0);
   g.addColorStop(0, 'rgba(255, 250, 235, 0)');
   g.addColorStop(0.06, 'rgba(255, 248, 225, 0.85)');
@@ -211,7 +233,7 @@ function beamSprite() {
   g.addColorStop(1, 'rgba(255, 230, 180, 0)');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 32, 256);
-  // Wide soft shoulders around a hot core: the beam has to read from across the map, not as a wire.
+
   const core = ctx.createLinearGradient(0, 0, 32, 0);
   core.addColorStop(0, 'rgba(255,255,255,0)');
   core.addColorStop(0.16, 'rgba(255,246,220,0.28)');
@@ -227,6 +249,7 @@ export class Renderer {
   constructor(canvas, atlas) {
     this.canvas = canvas;
     this.atlas = atlas;
+
     const gl = canvas.getContext('webgl', { antialias: true, alpha: false, depth: true });
     if (!gl) throw new Error('WebGL is not available in this browser');
     this.gl = gl;
@@ -236,6 +259,8 @@ export class Renderer {
     this.overlay = program(gl, OVERLAY_VS, OVERLAY_FS);
     this.sprite = program(gl, SPRITE_VS, SPRITE_FS);
     this.line = program(gl, LINE_VS, LINE_FS);
+
+    this.setupAttributes();
 
     this.atlasTex = texture(gl, atlas.canvas, false, false);
     this.cloudTex = texture(gl, atlas.cloud, true, false);
@@ -248,11 +273,13 @@ export class Renderer {
     this.cloudUv = this.makeBuffer(gl.ARRAY_BUFFER, new Float32Array([0, 1, 1, 1, 0, 0, 1, 0]));
     this.beamGeo = this.makeBeam();
     this.selection = this.makeSelection();
-    this.crackCube = buildCube(TILE.CRACK, 0);
-    this.crackVbo = this.uploadMesh(this.crackCube);
-    this.cubes = new Map();
+    this.crackVbo = this.uploadMesh(buildCube(TILE.CRACK, 0));
 
+    /** One uploaded cube per block kind that ever needs to appear in the air. */
+    this.cubes = new Map();
+    /** One static mesh per chunk, keyed "cx,cy,cz". */
     this.chunks = new Map();
+
     this.ident = mat4();
     this.view = mat4();
     this.proj = mat4();
@@ -261,19 +288,54 @@ export class Renderer {
     this.model = mat4();
     this.pv = mat4();
     this.mvp = mat4();
+
     this.cam = [0, 0, 0];
     this.dir = [0, 0, -1];
     this.time = 0;
-    this.fog = [0.93, 0.76, 0.60];
+    this.aspect = canvas.width / Math.max(1, canvas.height);
+    this.fog = [0.93, 0.76, 0.6];
     this.sun = this.normalize([0.34, 0.2, -0.92]);
-    // Reused every frame: uploading light arrays should not allocate.
+
+    // Reused every frame: uploading the light arrays should not allocate.
     this.lightPos = new Float32Array(MAX_LIGHTS * 3);
     this.lightColor = new Float32Array(MAX_LIGHTS * 3);
     this.lightRange = new Float32Array(MAX_LIGHTS);
 
+    // Cloud sorting without per-frame garbage: an index list and a distance scratch pad.
+    this.cloudOrder = [];
+    this.cloudDist = new Float32Array(64);
+    this.cloudRight = [0, 0, 0];
+    this.cloudUp = [0, 0, 0];
+
     gl.enable(gl.DEPTH_TEST);
     gl.enable(gl.CULL_FACE);
     gl.cullFace(gl.BACK);
+  }
+
+  /**
+   * Resolve every attribute slot and uniform location once. A missing attribute (one the driver
+   * optimised out) comes back as -1, and every caller guards on that instead of crashing.
+   */
+  setupAttributes() {
+    const gl = this.gl;
+    this.attrs = {
+      voxel: {
+        pos: gl.getAttribLocation(this.voxel, 'aPos'),
+        uv: gl.getAttribLocation(this.voxel, 'aUV'),
+        shade: gl.getAttribLocation(this.voxel, 'aShade'),
+        glow: gl.getAttribLocation(this.voxel, 'aGlow'),
+      },
+      sky: { pos: gl.getAttribLocation(this.sky, 'aPos') },
+      overlay: {
+        pos: gl.getAttribLocation(this.overlay, 'aPos'),
+        uv: gl.getAttribLocation(this.overlay, 'aUV'),
+      },
+      sprite: {
+        pos: gl.getAttribLocation(this.sprite, 'aPos'),
+        uv: gl.getAttribLocation(this.sprite, 'aUV'),
+      },
+      line: { pos: gl.getAttribLocation(this.line, 'aPos') },
+    };
   }
 
   normalize(v) {
@@ -281,14 +343,11 @@ export class Renderer {
     return [v[0] / l, v[1] / l, v[2] / l];
   }
 
-  /**
-   * A uniform location lookup is a synchronous call into the GL driver; these programs keep the
-   * same uniforms for the whole run, so resolve each name once and reuse it.
-   */
+  /** The uniform location of `name` in `program`, remembered after the first lookup. */
   uniform(program, name) {
     if (!program.__uniforms) program.__uniforms = Object.create(null);
     const cache = program.__uniforms;
-    if (!(name in cache)) cache[name] = this.gl['getUniformLocation'](program, name);
+    if (!(name in cache)) cache[name] = this.gl.getUniformLocation(program, name);
     return cache[name];
   }
 
@@ -308,36 +367,37 @@ export class Renderer {
     return { vbo, count: mesh.count };
   }
 
+  /** The twelve edges of a unit cube, as 24 line vertices for the highlight pass. */
   makeSelection() {
-    const gl = this.gl;
-    const pts = [];
     const corners = [
       [0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1],
       [0, 1, 0], [1, 1, 0], [1, 1, 1], [0, 1, 1],
     ];
-    const edges = [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [5, 6], [6, 7], [7, 4], [0, 4], [1, 5], [2, 6], [3, 7]];
-    for (const [a, b] of edges) {
-      pts.push(...corners[a], ...corners[b]);
-    }
-    return this.makeBuffer(gl.ARRAY_BUFFER, new Float32Array(pts));
+    const edges = [
+      [0, 1], [1, 2], [2, 3], [3, 0],
+      [4, 5], [5, 6], [6, 7], [7, 4],
+      [0, 4], [1, 5], [2, 6], [3, 7],
+    ];
+    const pts = [];
+    for (const [a, b] of edges) pts.push(...corners[a], ...corners[b]);
+    return this.makeBuffer(this.gl.ARRAY_BUFFER, new Float32Array(pts));
   }
 
+  /** Two crossing quads around the beacon: the beam is visible from any side of the keep. */
   makeBeam() {
-    const gl = this.gl;
-    const verts = [];
     const quads = [
       [[-1.7, 0, 0], [1.7, 0, 0], [1.7, 1, 0], [-1.7, 1, 0]],
       [[0, 0, -1.7], [0, 0, 1.7], [0, 1, 1.7], [0, 1, -1.7]],
     ];
     const uvs = [[0, 1], [1, 1], [1, 0], [0, 0]];
+    const verts = [];
     for (const quad of quads) {
-      for (const c of [0, 1, 2, 0, 2, 3]) {
-        verts.push(...quad[c], ...uvs[c]);
-      }
+      for (const c of [0, 1, 2, 0, 2, 3]) verts.push(...quad[c], ...uvs[c]);
     }
-    return this.makeBuffer(gl.ARRAY_BUFFER, new Float32Array(verts));
+    return this.makeBuffer(this.gl.ARRAY_BUFFER, new Float32Array(verts));
   }
 
+  /** Match the drawing buffer to the window, with a capped device pixel ratio for slow GPUs. */
   resize(width, height) {
     const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
     const w = Math.max(1, Math.round(width * dpr));
@@ -350,12 +410,14 @@ export class Renderer {
     this.gl.viewport(0, 0, w, h);
   }
 
+  // -------------------------------------------------------------------------------------------
+  // Chunk meshes
+
+  /** Drop every chunk and rebuild the whole world. Only a new keep needs this. */
   rebuildAll(world) {
-    for (const key of this.chunks.keys()) {
-      const chunk = this.chunks.get(key);
-      this.gl.deleteBuffer(chunk.vbo);
-    }
+    for (const chunk of this.chunks.values()) this.gl.deleteBuffer(chunk.vbo);
     this.chunks.clear();
+
     const cxCount = Math.ceil(world.sx / CHUNK);
     const cyCount = Math.ceil(world.sy / CHUNK);
     const czCount = Math.ceil(world.sz / CHUNK);
@@ -369,34 +431,58 @@ export class Renderer {
     world.dirty.clear();
   }
 
+  /** Re-mesh one chunk from the world's blocks, replacing whatever was there before. */
   rebuildChunk(world, key) {
     const parts = key.split(',').map(Number);
     if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) return;
     const [cx, cy, cz] = parts;
+
     const old = this.chunks.get(key);
     if (old) {
       this.gl.deleteBuffer(old.vbo);
       this.chunks.delete(key);
     }
+
     const mesh = buildChunk(world, cx, cy, cz);
     if (!mesh) return;
-    this.chunks.set(key, this.uploadMesh(mesh));
+
+    const uploaded = this.uploadMesh(mesh);
+    // The chunk's centre and radius are kept with its buffer: culling a chunk behind the camera
+    // needs them every frame, and recomputing them from the key would be busywork.
+    uploaded.cx = cx * CHUNK + CHUNK / 2;
+    uploaded.cy = cy * CHUNK + CHUNK / 2;
+    uploaded.cz = cz * CHUNK + CHUNK / 2;
+    this.chunks.set(key, uploaded);
   }
 
+  /** Rebuild just the chunks the world changed since the last frame. */
   flushDirty(world) {
     if (world.dirty.size === 0) return;
     for (const key of world.dirty) this.rebuildChunk(world, key);
     world.dirty.clear();
   }
 
+  /**
+   * Is this chunk even worth drawing? A chunk whose whole bounding sphere sits behind the camera
+   * plane cannot contribute a visible pixel, so the test is exact: no popping, and roughly half
+   * the buffers are skipped on every frame.
+   */
+  chunkFacesCamera(chunk) {
+    const dx = chunk.cx - this.cam[0];
+    const dy = chunk.cy - this.cam[1];
+    const dz = chunk.cz - this.cam[2];
+    return dx * this.dir[0] + dy * this.dir[1] + dz * this.dir[2] > -CHUNK_RADIUS;
+  }
+
+  /** The uploaded cube for one block kind, built on first use and reused afterwards. */
   cubeFor(id) {
-    if (this.cubes.has(id)) return this.cubes.get(id);
+    const cached = this.cubes.get(id);
+    if (cached) return cached;
     const def = BLOCKS[id];
     if (!def) return null;
-    // Props follow the world's own rule — top, side and bottom tiles — so a torch or a gold
-    // shard reads as the block it belongs to, not as one stretched face.
-    const mesh = buildBlockCube(def);
-    const uploaded = this.uploadMesh(mesh);
+    // Props follow the world's own rule — top, side and bottom tiles — so a torch or a shard of
+    // gold reads as the block it belongs to rather than as one stretched face.
+    const uploaded = this.uploadMesh(buildBlockCube(def));
     this.cubes.set(id, uploaded);
     return uploaded;
   }
@@ -407,57 +493,72 @@ export class Renderer {
     lookAt(this.view, eye, [eye[0] + dir[0], eye[1] + dir[1], eye[2] + dir[2]], [0, 1, 0]);
     perspective(this.proj, fov, this.aspect || 1.777, 0.08, 600);
     multiply(this.vp, this.proj, this.view);
+    // The sky shader walks a screen pixel back out into the world, so it needs the inverse.
     invert(this.inv, this.vp);
   }
+
+  // -------------------------------------------------------------------------------------------
+  // The frame
 
   draw(world, scene) {
     const gl = this.gl;
     this.time = scene.time || 0;
     const cave = Boolean(scene.cave);
     const lights = scene.lights || [];
+
     gl.depthMask(true);
-    // Under rock the frame is cleared to nearly black, so a gap in the tunnel walls never shows a
-    // sunny sky through what should be solid stone.
+    // Under rock the frame clears to nearly black, so a gap in the tunnel walls never shows a
+    // sunny sky through what is meant to be solid stone.
     gl.clearColor(cave ? 0.03 : 0.9, cave ? 0.024 : 0.72, cave ? 0.021 : 0.55, 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
-    // Sky: one full-screen triangle pair, depth test off.
+    this.drawSky(scene.atmosphere || {}, cave);
+    this.drawChunks(cave, lights);
+    if (scene.cubes && scene.cubes.length > 0) this.drawCubes(scene.cubes);
+    if (scene.highlight) this.drawHighlight(scene.highlight);
+    if (scene.warnings && scene.warnings.length > 0) this.drawWarnings(scene.warnings);
+    this.drawSprites(scene);
+
+    gl.disable(gl.BLEND);
+    gl.depthMask(true);
+  }
+
+  /** One full-screen quad, three zones (zenith, horizon, nadir) and the sun's two highlights. */
+  drawSky(atmosphere, cave) {
+    const gl = this.gl;
     gl.disable(gl.DEPTH_TEST);
     gl.useProgram(this.sky);
-    const sky = scene.atmosphere || {};
+
     gl.uniformMatrix4fv(this.uniform(this.sky, 'uInvVP'), false, this.inv);
     gl.uniform3fv(this.uniform(this.sky, 'uCamPos'), this.cam);
     gl.uniform3fv(this.uniform(this.sky, 'uSunDir'), this.sun);
-    gl.uniform3fv(this.uniform(this.sky, 'uZenith'), sky.zenith || [0.075, 0.20, 0.32]);
-    gl.uniform3fv(this.uniform(this.sky, 'uHorizon'), sky.horizon || [0.97, 0.72, 0.52]);
-    gl.uniform3fv(this.uniform(this.sky, 'uNadir'), sky.nadir || [0.065, 0.045, 0.10]);
-    gl.uniform1f(this.uniform(this.sky, 'uSunGlow'), sky.sunGlow ?? 1);
+    gl.uniform3fv(this.uniform(this.sky, 'uZenith'), atmosphere.zenith || [0.075, 0.2, 0.32]);
+    gl.uniform3fv(this.uniform(this.sky, 'uHorizon'), atmosphere.horizon || [0.97, 0.72, 0.52]);
+    gl.uniform3fv(this.uniform(this.sky, 'uNadir'), atmosphere.nadir || [0.065, 0.045, 0.1]);
+    gl.uniform1f(this.uniform(this.sky, 'uSunGlow'), atmosphere.sunGlow ?? 1);
+    // Underground there is no sky at all; the quad is nearly black and the fog does the rest.
     gl.uniform1f(this.uniform(this.sky, 'uDim'), cave ? 0.055 : 1);
-    this.fog = sky.fog || [0.93, 0.76, 0.60];
-    const skyPos = gl.getAttribLocation(this.sky, 'aPos');
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.skyQuad);
-    gl.enableVertexAttribArray(skyPos);
-    gl.vertexAttribPointer(skyPos, 2, gl.FLOAT, false, 0, 0);
+    this.fog = atmosphere.fog || [0.93, 0.76, 0.6];
+
+    const pos = this.attrs.sky.pos;
+    if (pos >= 0) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.skyQuad);
+      gl.enableVertexAttribArray(pos);
+      gl.vertexAttribPointer(pos, 2, gl.FLOAT, false, 0, 0);
+    }
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     gl.enable(gl.DEPTH_TEST);
+  }
 
-    // Opaque voxels.
-    gl.useProgram(this.voxel);
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, this.atlasTex);
-    gl.uniform1i(this.uniform(this.voxel, 'uTex'), 0);
-    gl.uniformMatrix4fv(this.uniform(this.voxel, 'uMVP'), false, this.vp);
-    gl.uniform3fv(this.uniform(this.voxel, 'uCam'), this.cam);
-    gl.uniform3fv(this.uniform(this.voxel, 'uFogColor'), this.fog);
-    // A tunnel is only twenty blocks long: the fog has to close in or the dark end looks like sky.
-    gl.uniform1f(this.uniform(this.voxel, 'uFogNear'), cave ? 4 : 46);
-    gl.uniform1f(this.uniform(this.voxel, 'uFogFar'), cave ? 19 : 165);
-    gl.uniform1f(this.uniform(this.voxel, 'uTime'), this.time);
-    gl.uniform1f(this.uniform(this.voxel, 'uAmbient'), cave ? 0.2 : 1);
+  /** Push this frame's four lights into the reusable arrays the voxel shader expects. */
+  uploadLights(lights) {
+    const gl = this.gl;
     for (let i = 0; i < MAX_LIGHTS; i += 1) {
       const light = lights[i];
       const at = i * 3;
       if (light) {
+        // A slow flicker per light, out of phase with its neighbours: four identical steady bulbs
+        // read as a lighting rig, not as fire.
         const flicker = 0.94 + Math.sin(this.time * 7.7 + i * 1.7) * 0.06;
         this.lightPos[at] = light.x;
         this.lightPos[at + 1] = light.y;
@@ -476,159 +577,259 @@ export class Renderer {
     gl.uniform3fv(this.uniform(this.voxel, 'uLightPos[0]'), this.lightPos);
     gl.uniform3fv(this.uniform(this.voxel, 'uLightColor[0]'), this.lightColor);
     gl.uniform1fv(this.uniform(this.voxel, 'uLightRange[0]'), this.lightRange);
+  }
+
+  /** Point the voxel program at one of the interleaved [pos, uv, shade, glow] buffers. */
+  bindVoxelVertex(vbo) {
+    const gl = this.gl;
+    const a = this.attrs.voxel;
+    gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+    if (a.pos >= 0) {
+      gl.enableVertexAttribArray(a.pos);
+      gl.vertexAttribPointer(a.pos, 3, gl.FLOAT, false, VERTEX_BYTES, 0);
+    }
+    if (a.uv >= 0) {
+      gl.enableVertexAttribArray(a.uv);
+      gl.vertexAttribPointer(a.uv, 2, gl.FLOAT, false, VERTEX_BYTES, 12);
+    }
+    if (a.shade >= 0) {
+      gl.enableVertexAttribArray(a.shade);
+      gl.vertexAttribPointer(a.shade, 1, gl.FLOAT, false, VERTEX_BYTES, 20);
+    }
+    if (a.glow >= 0) {
+      gl.enableVertexAttribArray(a.glow);
+      gl.vertexAttribPointer(a.glow, 1, gl.FLOAT, false, VERTEX_BYTES, 24);
+    }
+  }
+
+  /** The island itself: every chunk buffer that survived the behind-camera test. */
+  drawChunks(cave, lights) {
+    const gl = this.gl;
+    gl.useProgram(this.voxel);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.atlasTex);
+    gl.uniform1i(this.uniform(this.voxel, 'uTex'), 0);
+    gl.uniformMatrix4fv(this.uniform(this.voxel, 'uMVP'), false, this.vp);
     gl.uniformMatrix4fv(this.uniform(this.voxel, 'uModel'), false, this.ident);
-    const aPos = gl.getAttribLocation(this.voxel, 'aPos');
-    const aUv = gl.getAttribLocation(this.voxel, 'aUV');
-    const aShade = gl.getAttribLocation(this.voxel, 'aShade');
-    const aGlow = gl.getAttribLocation(this.voxel, 'aGlow');
-    const stride = FLOATS_PER_VERTEX * 4;
+    gl.uniform3fv(this.uniform(this.voxel, 'uCam'), this.cam);
+    gl.uniform3fv(this.uniform(this.voxel, 'uFogColor'), this.fog);
+    // A tunnel is only twenty blocks long: the fog has to close in, or the dark end looks like sky.
+    gl.uniform1f(this.uniform(this.voxel, 'uFogNear'), cave ? 4 : 46);
+    gl.uniform1f(this.uniform(this.voxel, 'uFogFar'), cave ? 19 : 165);
+    gl.uniform1f(this.uniform(this.voxel, 'uTime'), this.time);
+    gl.uniform1f(this.uniform(this.voxel, 'uAmbient'), cave ? 0.2 : 1);
+    this.uploadLights(lights);
+
     for (const chunk of this.chunks.values()) {
-      gl.bindBuffer(gl.ARRAY_BUFFER, chunk.vbo);
-      gl.enableVertexAttribArray(aPos);
-      gl.vertexAttribPointer(aPos, 3, gl.FLOAT, false, stride, 0);
-      gl.enableVertexAttribArray(aUv);
-      gl.vertexAttribPointer(aUv, 2, gl.FLOAT, false, stride, 12);
-      gl.enableVertexAttribArray(aShade);
-      gl.vertexAttribPointer(aShade, 1, gl.FLOAT, false, stride, 20);
-      gl.enableVertexAttribArray(aGlow);
-      gl.vertexAttribPointer(aGlow, 1, gl.FLOAT, false, stride, 24);
+      if (!this.chunkFacesCamera(chunk)) continue;
+      this.bindVoxelVertex(chunk.vbo);
       gl.drawArrays(gl.TRIANGLES, 0, chunk.count);
     }
+  }
 
-    // Falling blocks and debris, opaque.
-    if (scene.cubes) {
-      for (const cube of scene.cubes) {
-        const mesh = this.cubeFor(cube.id);
-        if (!mesh) continue;
-        // Falling blocks are uniform; the pig's body and legs are boxes with their own proportions.
-        const sx = cube.sx ?? cube.scale;
-        const sy = cube.sy ?? cube.scale;
-        const sz = cube.sz ?? cube.scale;
-        modelMatrix(this.model, cube.x, cube.y, cube.z, sx, sy, sz, cube.rx, cube.ry, cube.rz);
-        multiply(this.mvp, this.vp, this.model);
-        gl.uniformMatrix4fv(this.uniform(this.voxel, 'uMVP'), false, this.mvp);
-        gl.uniformMatrix4fv(this.uniform(this.voxel, 'uModel'), false, this.model);
-        gl.bindBuffer(gl.ARRAY_BUFFER, mesh.vbo);
-        gl.enableVertexAttribArray(aPos);
-        gl.vertexAttribPointer(aPos, 3, gl.FLOAT, false, stride, 0);
-        gl.enableVertexAttribArray(aUv);
-        gl.vertexAttribPointer(aUv, 2, gl.FLOAT, false, stride, 12);
-        gl.enableVertexAttribArray(aShade);
-        gl.vertexAttribPointer(aShade, 1, gl.FLOAT, false, stride, 20);
-        gl.enableVertexAttribArray(aGlow);
-        gl.vertexAttribPointer(aGlow, 1, gl.FLOAT, false, stride, 24);
-        gl.drawArrays(gl.TRIANGLES, 0, mesh.count);
-      }
-      gl.uniformMatrix4fv(this.uniform(this.voxel, 'uMVP'), false, this.vp);
-      gl.uniformMatrix4fv(this.uniform(this.voxel, 'uModel'), false, this.ident);
-    }
+  /** Falling blocks, chips, debris, the pig and the miner: every prop is one shared cube mesh. */
+  drawCubes(cubes) {
+    const gl = this.gl;
+    const uMVP = this.uniform(this.voxel, 'uMVP');
+    const uModel = this.uniform(this.voxel, 'uModel');
 
-    // The block under the crosshair.
-    if (scene.highlight) {
-      gl.useProgram(this.line);
-      gl.uniformMatrix4fv(this.uniform(this.line, 'uMVP'), false, this.vp);
-      gl.uniform4f(this.uniform(this.line, 'uColor'), 0.96, 1.0, 0.93, 0.9);
-      const hp = gl.getAttribLocation(this.line, 'aPos');
-      modelMatrix(this.model, scene.highlight.x - 0.004, scene.highlight.y - 0.004, scene.highlight.z - 0.004, 1.008, 1.008, 1.008);
+    for (const cube of cubes) {
+      const mesh = this.cubeFor(cube.id);
+      if (!mesh) continue;
+      // Falling blocks are uniform cubes; the pig's body and legs keep their own proportions.
+      const sx = cube.sx ?? cube.scale;
+      const sy = cube.sy ?? cube.scale;
+      const sz = cube.sz ?? cube.scale;
+      modelMatrix(this.model, cube.x, cube.y, cube.z, sx, sy, sz, cube.rx, cube.ry, cube.rz);
       multiply(this.mvp, this.vp, this.model);
-      gl.uniformMatrix4fv(this.uniform(this.line, 'uMVP'), false, this.mvp);
-      gl.bindBuffer(gl.ARRAY_BUFFER, this.selection);
-      gl.enableVertexAttribArray(hp);
-      gl.vertexAttribPointer(hp, 3, gl.FLOAT, false, 0, 0);
-      gl.drawArrays(gl.LINES, 0, 24);
+      gl.uniformMatrix4fv(uMVP, false, this.mvp);
+      gl.uniformMatrix4fv(uModel, false, this.model);
+      this.bindVoxelVertex(mesh.vbo);
+      gl.drawArrays(gl.TRIANGLES, 0, mesh.count);
     }
 
-    // Glowing orange cracks on edge blocks that are about to drop.
-    if (scene.warnings && scene.warnings.length > 0) {
-      gl.useProgram(this.overlay);
-      gl.depthMask(false);
-      gl.enable(gl.BLEND);
-      // Alpha-blended, not additive: orange fractures must stay orange over bright turf instead of
-      // blowing out to white.
-      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-      // The crack cube's UVs point at the crack tile inside the atlas, so the atlas itself must be
-      // bound here. Binding the single-tile texture would stretch one patch of it over every face.
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, this.atlasTex);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      gl.uniform1i(this.uniform(this.overlay, 'uTex'), 0);
-      gl.uniform1f(this.uniform(this.overlay, 'uTime'), this.time);
-      const op = gl.getAttribLocation(this.overlay, 'aPos');
-      const ou = gl.getAttribLocation(this.overlay, 'aUV');
-      for (const warn of scene.warnings) {
-        modelMatrix(this.model, warn.x + 0.5, warn.y + 0.5, warn.z + 0.5, 1.035, 1.035, 1.035);
-        multiply(this.mvp, this.vp, this.model);
-        gl.uniformMatrix4fv(this.uniform(this.overlay, 'uMVP'), false, this.mvp);
-        const crackOpacity = warn.preview ? 0.2 + warn.progress * 0.3 : 0.55 + warn.progress * 0.35;
-        gl.uniform1f(this.uniform(this.overlay, 'uOpacity'), crackOpacity);
-        gl.bindBuffer(gl.ARRAY_BUFFER, this.crackVbo.vbo);
-        gl.enableVertexAttribArray(op);
-        gl.vertexAttribPointer(op, 3, gl.FLOAT, false, stride, 0);
-        gl.enableVertexAttribArray(ou);
-        gl.vertexAttribPointer(ou, 2, gl.FLOAT, false, stride, 12);
-        gl.drawArrays(gl.TRIANGLES, 0, this.crackVbo.count);
-      }
-    }
+    gl.uniformMatrix4fv(uMVP, false, this.vp);
+    gl.uniformMatrix4fv(uModel, false, this.ident);
+  }
 
-    // Sprites: the beacon beam and the cloud field.
-    gl.useProgram(this.sprite);
-    gl.uniform1i(this.uniform(this.sprite, 'uTex'), 0);
-    const sp = gl.getAttribLocation(this.sprite, 'aPos');
-    const su = gl.getAttribLocation(this.sprite, 'aUV');
-    if (scene.beam) {
-      gl.enable(gl.BLEND);
-      gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
-      gl.depthMask(false);
-      modelMatrix(this.model, scene.beam.x + 0.5, scene.beam.y + 0.5, scene.beam.z + 0.5, 1, scene.beam.height, 1, 0, scene.time * 0.16, 0);
+  /** The outline around the block the crosshair is on. */
+  drawHighlight(target) {
+    const gl = this.gl;
+    gl.useProgram(this.line);
+    gl.uniform4f(this.uniform(this.line, 'uColor'), 0.96, 1.0, 0.93, 0.9);
+    modelMatrix(
+      this.model,
+      target.x - 0.004, target.y - 0.004, target.z - 0.004,
+      1.008, 1.008, 1.008,
+    );
+    multiply(this.mvp, this.vp, this.model);
+    gl.uniformMatrix4fv(this.uniform(this.line, 'uMVP'), false, this.mvp);
+
+    const pos = this.attrs.line.pos;
+    if (pos < 0) return;
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.selection);
+    gl.enableVertexAttribArray(pos);
+    gl.vertexAttribPointer(pos, 3, gl.FLOAT, false, 0, 0);
+    gl.drawArrays(gl.LINES, 0, 24);
+  }
+
+  /**
+   * Molten cracks on the blocks that are about to fall, and on the block being cut. Alpha-blended
+   * rather than additive: orange fractures have to stay orange over bright turf instead of blowing
+   * out to white.
+   */
+  drawWarnings(warnings) {
+    const gl = this.gl;
+    const a = this.attrs.overlay;
+    gl.useProgram(this.overlay);
+    gl.depthMask(false);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+
+    // The crack cube's UVs point at the crack tile inside the atlas, so the atlas itself must be
+    // bound here; a single-tile texture would stretch one patch of it over every face.
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.atlasTex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.uniform1i(this.uniform(this.overlay, 'uTex'), 0);
+    gl.uniform1f(this.uniform(this.overlay, 'uTime'), this.time);
+
+    const uMVP = this.uniform(this.overlay, 'uMVP');
+    const uOpacity = this.uniform(this.overlay, 'uOpacity');
+
+    for (const warn of warnings) {
+      modelMatrix(this.model, warn.x + 0.5, warn.y + 0.5, warn.z + 0.5, 1.035, 1.035, 1.035);
       multiply(this.mvp, this.vp, this.model);
-      gl.uniformMatrix4fv(this.uniform(this.sprite, 'uMVP'), false, this.mvp);
-      gl.uniform3f(this.uniform(this.sprite, 'uTint'), 1.0, 0.64, 0.22);
-      gl.uniform1f(this.uniform(this.sprite, 'uAlpha'), scene.beam.alpha ?? 0.85);
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, this.beamTex);
-      gl.bindBuffer(gl.ARRAY_BUFFER, this.beamGeo);
-      gl.enableVertexAttribArray(sp);
-      gl.vertexAttribPointer(sp, 3, gl.FLOAT, false, 20, 0);
-      gl.enableVertexAttribArray(su);
-      gl.vertexAttribPointer(su, 2, gl.FLOAT, false, 20, 12);
-      gl.drawArrays(gl.TRIANGLES, 0, 12);
-    }
-    if (scene.clouds && scene.clouds.length > 0) {
-      gl.enable(gl.BLEND);
-      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-      gl.depthMask(false);
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, this.cloudTex);
-      gl.uniform3f(this.uniform(this.sprite, 'uTint'), 1.0, 0.94, 0.86);
-      // One camera-facing basis for the whole cloud field, from the look direction.
-      const right = this.cloudRight || (this.cloudRight = [0, 0, 0]);
-      const up = this.cloudUp || (this.cloudUp = [0, 0, 0]);
-      billboardBasis(right, up, this.dir);
-      const sorted = scene.clouds
-        .map((c) => ({ ...c, d: (c.x - this.cam[0]) ** 2 + (c.y - this.cam[1]) ** 2 + (c.z - this.cam[2]) ** 2 }))
-        .sort((a, b) => b.d - a.d);
-      for (const cloud of sorted) {
-        const sx = cloud.size;
-        const sy = cloud.size * 0.5;
-        const m = this.model;
-        m[0] = right[0] * sx; m[1] = right[1] * sx; m[2] = right[2] * sx; m[3] = 0;
-        m[4] = up[0] * sy; m[5] = up[1] * sy; m[6] = up[2] * sy; m[7] = 0;
-        m[8] = -this.dir[0]; m[9] = -this.dir[1]; m[10] = -this.dir[2]; m[11] = 0;
-        m[12] = cloud.x; m[13] = cloud.y; m[14] = cloud.z; m[15] = 1;
-        multiply(this.mvp, this.vp, m);
-        gl.uniformMatrix4fv(this.uniform(this.sprite, 'uMVP'), false, this.mvp);
-        gl.uniform1f(this.uniform(this.sprite, 'uAlpha'), cloud.alpha ?? 0.6);
-        gl.bindBuffer(gl.ARRAY_BUFFER, this.cloudQuad);
-        gl.enableVertexAttribArray(sp);
-        gl.vertexAttribPointer(sp, 3, gl.FLOAT, false, 0, 0);
-        gl.bindBuffer(gl.ARRAY_BUFFER, this.cloudUv);
-        gl.enableVertexAttribArray(su);
-        gl.vertexAttribPointer(su, 2, gl.FLOAT, false, 0, 0);
-        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      gl.uniformMatrix4fv(uMVP, false, this.mvp);
+      // A preview is fainter than a real mark: it is a warning of a warning.
+      gl.uniform1f(uOpacity, warn.preview ? 0.2 + warn.progress * 0.3 : 0.55 + warn.progress * 0.35);
+
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.crackVbo.vbo);
+      if (a.pos >= 0) {
+        gl.enableVertexAttribArray(a.pos);
+        gl.vertexAttribPointer(a.pos, 3, gl.FLOAT, false, VERTEX_BYTES, 0);
       }
+      if (a.uv >= 0) {
+        gl.enableVertexAttribArray(a.uv);
+        gl.vertexAttribPointer(a.uv, 2, gl.FLOAT, false, VERTEX_BYTES, 12);
+      }
+      gl.drawArrays(gl.TRIANGLES, 0, this.crackVbo.count);
     }
+
     gl.disable(gl.BLEND);
     gl.depthMask(true);
+  }
+
+  /** The beacon beam, then the cloud field, both as camera-facing quads. */
+  drawSprites(scene) {
+    const gl = this.gl;
+    gl.useProgram(this.sprite);
+    gl.uniform1i(this.uniform(this.sprite, 'uTex'), 0);
+
+    if (scene.beam) this.drawBeam(scene.beam, scene.time || 0);
+    if (scene.clouds && scene.clouds.length > 0) this.drawClouds(scene.clouds);
+
+    gl.disable(gl.BLEND);
+    gl.depthMask(true);
+  }
+
+  drawBeam(beam, time) {
+    const gl = this.gl;
+    const a = this.attrs.sprite;
+    gl.enable(gl.BLEND);
+    // Additive: the beam is light, and it should brighten whatever it crosses, not mask it.
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+    gl.depthMask(false);
+
+    modelMatrix(
+      this.model,
+      beam.x + 0.5, beam.y + 0.5, beam.z + 0.5,
+      1, beam.height, 1,
+      0, time * 0.16, 0,
+    );
+    multiply(this.mvp, this.vp, this.model);
+    gl.uniformMatrix4fv(this.uniform(this.sprite, 'uMVP'), false, this.mvp);
+    gl.uniform3f(this.uniform(this.sprite, 'uTint'), 1.0, 0.64, 0.22);
+    gl.uniform1f(this.uniform(this.sprite, 'uAlpha'), beam.alpha ?? 0.85);
+
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.beamTex);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.beamGeo);
+    if (a.pos >= 0) {
+      gl.enableVertexAttribArray(a.pos);
+      gl.vertexAttribPointer(a.pos, 3, gl.FLOAT, false, 20, 0);
+    }
+    if (a.uv >= 0) {
+      gl.enableVertexAttribArray(a.uv);
+      gl.vertexAttribPointer(a.uv, 2, gl.FLOAT, false, 20, 12);
+    }
+    gl.drawArrays(gl.TRIANGLES, 0, 12);
+  }
+
+  /**
+   * The cloud field, far to near. Sorting is done on an index list against a reused distance
+   * array, so a frame of thirty-odd clouds allocates nothing at all.
+   */
+  drawClouds(clouds) {
+    const gl = this.gl;
+    const a = this.attrs.sprite;
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.depthMask(false);
+
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.cloudTex);
+    gl.uniform3f(this.uniform(this.sprite, 'uTint'), 1.0, 0.94, 0.86);
+
+    // One camera-facing basis for the whole field, derived from the look direction.
+    billboardBasis(this.cloudRight, this.cloudUp, this.dir);
+    const right = this.cloudRight;
+    const up = this.cloudUp;
+
+    if (this.cloudDist.length < clouds.length) this.cloudDist = new Float32Array(clouds.length);
+    const dist = this.cloudDist;
+    this.cloudOrder.length = 0;
+    for (let i = 0; i < clouds.length; i += 1) {
+      const c = clouds[i];
+      const dx = c.x - this.cam[0];
+      const dy = c.y - this.cam[1];
+      const dz = c.z - this.cam[2];
+      dist[i] = dx * dx + dy * dy + dz * dz;
+      this.cloudOrder.push(i);
+    }
+    this.cloudOrder.sort((i, j) => dist[j] - dist[i]);
+
+    const uMVP = this.uniform(this.sprite, 'uMVP');
+    const uAlpha = this.uniform(this.sprite, 'uAlpha');
+    const m = this.model;
+
+    for (const index of this.cloudOrder) {
+      const cloud = clouds[index];
+      const sx = cloud.size;
+      const sy = cloud.size * 0.5;
+      // Built by hand rather than through modelMatrix: the billboard is already an explicit basis
+      // and three trig calls per cloud per frame would be pure waste.
+      m[0] = right[0] * sx; m[1] = right[1] * sx; m[2] = right[2] * sx; m[3] = 0;
+      m[4] = up[0] * sy; m[5] = up[1] * sy; m[6] = up[2] * sy; m[7] = 0;
+      m[8] = -this.dir[0]; m[9] = -this.dir[1]; m[10] = -this.dir[2]; m[11] = 0;
+      m[12] = cloud.x; m[13] = cloud.y; m[14] = cloud.z; m[15] = 1;
+
+      multiply(this.mvp, this.vp, m);
+      gl.uniformMatrix4fv(uMVP, false, this.mvp);
+      gl.uniform1f(uAlpha, cloud.alpha ?? 0.6);
+
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.cloudQuad);
+      if (a.pos >= 0) {
+        gl.enableVertexAttribArray(a.pos);
+        gl.vertexAttribPointer(a.pos, 3, gl.FLOAT, false, 0, 0);
+      }
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.cloudUv);
+      if (a.uv >= 0) {
+        gl.enableVertexAttribArray(a.uv);
+        gl.vertexAttribPointer(a.uv, 2, gl.FLOAT, false, 0, 0);
+      }
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
   }
 }

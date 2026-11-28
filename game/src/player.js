@@ -1,6 +1,6 @@
-// The player is a small box: 0.6 wide, 1.74 tall, with two jumps. Movement is accelerated,
-// collisions are sampled per axis in small steps, and a 0.56 block step-up means a single plank
-// laid level with the turf never stops you dead. The camera sits at eye height with a light bob.
+// The player is a small box: 0.6 wide, 1.74 tall, with two jumps. Movement is accelerated, the
+// collisions are sampled per axis in short steps, and a 0.56 step-up means a plank laid level with
+// the turf never stops you dead. The camera rides at eye height with a light walk bob.
 
 import { ISLES, PLAYER } from './config.js';
 
@@ -36,6 +36,7 @@ export class Player {
     this.jumpBuffer = 0;
   }
 
+  /** True if the body box at this position overlaps any solid block. */
   collides(x, y, z) {
     const r = PLAYER.radius;
     const h = PLAYER.height;
@@ -70,6 +71,7 @@ export class Player {
     return false;
   }
 
+  /** Move along one axis in steps short enough that no block can be skipped through. */
   moveAxis(axis, amount) {
     if (amount === 0) return false;
     const steps = Math.max(1, Math.ceil(Math.abs(amount) / 0.2));
@@ -100,6 +102,7 @@ export class Player {
     const len = Math.hypot(wishX, wishZ);
     if (len > 0) { wishX /= len; wishZ /= len; }
 
+    // Accelerate toward the wished velocity, faster on the ground than in the air.
     const speed = controls.sprint ? PLAYER.sprint : PLAYER.walk;
     const accel = (this.grounded ? PLAYER.accel : PLAYER.airAccel) * dt;
     this.vel[0] += Math.max(-accel, Math.min(accel, wishX * speed - this.vel[0]));
@@ -123,8 +126,8 @@ export class Player {
     this.moveAxis(0, this.vel[0] * dt);
     this.moveAxis(2, this.vel[2] * dt);
 
-    // Falling onto a ledge can leave the body a hair above it: probe a little below, but only
-    // while moving down, or a jump would immediately re-ground and refund both jumps.
+    // Landing on a ledge can leave the body a hair above it: probe a little below, but only while
+    // falling, or a jump would re-ground at once and refund both jumps.
     if (!this.grounded && this.vel[1] < -0.05) {
       const onGround = this.collides(this.pos[0], this.pos[1] - 0.06, this.pos[2]);
       if (onGround) {
@@ -141,7 +144,7 @@ export class Player {
     }
 
     // A jump pressed a hair before touchdown is remembered, so ledge jumps feel fair rather than
-    // frame-perfect. The buffer is only spent when a jump can actually happen.
+    // frame-perfect. The buffer is spent only when a jump can actually happen.
     if (controls.jumpQueued) {
       controls.jumpQueued = false;
       this.jumpBuffer = 0.14;
@@ -175,7 +178,7 @@ export class Player {
   eye() {
     const bob = this.grounded ? Math.sin(this.bob) * 0.035 : 0;
     // A little sideways weight at speed: in a three-high tunnel the walls are close enough that a
-    // dead-central camera reads as a floating eye rather than as somebody walking.
+    // dead-central camera reads as a floating eye rather than somebody walking.
     const speed = Math.hypot(this.vel[0], this.vel[2]);
     const sway = this.grounded ? Math.sin(this.bob * 0.5) * Math.min(0.018, speed * 0.003) : 0;
     return [

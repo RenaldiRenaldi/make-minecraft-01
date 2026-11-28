@@ -1,6 +1,6 @@
-// All of SKYFALL KEEP's art is drawn here, in code, one 32px tile at a time: teal turf, amber
-// loam, slate stone, warm bridge planks, glowing embers and the beacon's cyan core. Nothing is
-// loaded from disk or the network. The atlas is 8 tiles by 4 tiles; the cloud sprite is separate.
+// All of SKYFALL KEEP's art is painted here, in code, a 32px tile at a time: teal turf, amber loam,
+// slate stone, warm bridge planks, glowing embers and the beacon's cyan core. Nothing is fetched
+// from disk or the network. The atlas is 8 tiles by 4; the cloud sprite is a separate canvas.
 
 import { TILE } from './config.js';
 import { hashSeed, makeRng } from './random.js';
@@ -42,8 +42,8 @@ function bevel(ctx, ox, oy) {
 
 function grassTop(ctx, ox, oy, rng) {
   base(ctx, ox, oy, '#33b39a');
-  // A few soft clumps first, then a lighter salt-and-pepper: at 512px the turf reads as turf
-  // rather than as television static.
+  // Soft clumps first, then a lighter salt-and-pepper, so at 512px the turf reads as turf rather
+  // than as television static.
   for (let i = 0; i < 10; i += 1) {
     ctx.fillStyle = pick(rng, ['#2f9e88', '#3bbda4', '#2c9481']);
     ctx.fillRect(ox + Math.floor(rng() * 29), oy + Math.floor(rng() * 29), 3 + Math.floor(rng() * 3), 2 + Math.floor(rng() * 3));
@@ -58,6 +58,7 @@ function grassTop(ctx, ox, oy, rng) {
 function grassSide(ctx, ox, oy, rng) {
   base(ctx, ox, oy, '#b9814c');
   speckle(ctx, ox, oy, rng, ['#a06f3f', '#cf9560', '#8f6136'], 90, 2);
+  // A ragged turf lip hangs over the loam, one column at a time, with a dark line under it.
   for (let x = 0; x < SIZE; x += 1) {
     const lip = 5 + Math.floor(rng() * 5);
     ctx.fillStyle = x % 7 === 0 ? '#2a9c86' : '#35b39c';
@@ -91,6 +92,7 @@ function stone(ctx, ox, oy, rng) {
     ctx.fillRect(x, y, 4 + Math.floor(rng() * 5), 3 + Math.floor(rng() * 4));
   }
   speckle(ctx, ox, oy, rng, ['#5b6d78', '#93a5af', '#6b7d89'], 60, 2);
+  // One crack, joined at a right angle.
   ctx.fillStyle = '#4f606a';
   ctx.fillRect(ox + 4, oy + 20, 9, 1);
   ctx.fillRect(ox + 13, oy + 20, 1, 4);
@@ -118,6 +120,7 @@ function moss(ctx, ox, oy, rng) {
 
 function plank(ctx, ox, oy, rng) {
   base(ctx, ox, oy, '#d6a568');
+  // Four boards: alternating tone, a dark joint under each, a highlight above, and a nail mark.
   for (let band = 0; band < 4; band += 1) {
     const y = oy + band * 8;
     ctx.fillStyle = band % 2 === 0 ? '#caa06a' : '#d9ab6f';
@@ -138,6 +141,7 @@ function plank(ctx, ox, oy, rng) {
 function ember(ctx, ox, oy, rng) {
   base(ctx, ox, oy, '#c9752f');
   speckle(ctx, ox, oy, rng, ['#9d5725', '#e08a3a', '#b4642a'], 60, 3);
+  // Two molten fractures running down the face, each stroked three times to glow from within.
   ctx.strokeStyle = '#ffd98e';
   ctx.lineWidth = 2;
   ctx.beginPath();
@@ -167,6 +171,7 @@ function beacon(ctx, ox, oy, rng) {
   core.addColorStop(1, 'rgba(90, 232, 250, 0)');
   ctx.fillStyle = core;
   ctx.fillRect(ox, oy, SIZE, SIZE);
+  // A thin diamond outline, so the core reads as a crystal and not a light bulb.
   ctx.strokeStyle = 'rgba(220, 255, 255, 0.85)';
   ctx.lineWidth = 1;
   ctx.beginPath();
@@ -219,7 +224,7 @@ function pale(ctx, ox, oy, rng) {
 }
 
 function crack(ctx, ox, oy, rng) {
-  // Transparent overlay: molten orange fractures that climb in from the edges.
+  // A transparent overlay: molten orange fractures climbing in from the tile's edges.
   ctx.clearRect(ox, oy, SIZE, SIZE);
   const lines = [
     [[0, 6], [7, 9], [11, 15], [16, 16]],
@@ -302,7 +307,7 @@ function pigEye(ctx, ox, oy) {
 }
 
 function lava(ctx, ox, oy, rng) {
-  // Molten rock: dark crust plates over a hot core, so it reads as lava rather than orange stone.
+  // Molten rock: dark crust plates over a hot core, so it reads as lava and not orange stone.
   base(ctx, ox, oy, '#a82c0c');
   speckle(ctx, ox, oy, rng, ['#cf3f10', '#8f2208', '#e85a16'], 96, 3);
   for (let i = 0; i < 7; i += 1) {
@@ -324,7 +329,7 @@ function lava(ctx, ox, oy, rng) {
 
 function goldOre(ctx, ox, oy, rng) {
   // Dark working rock with fat, bright nuggets: at 512px the seams have to jump out of a torch-lit
-  // tunnel, so the metal is nearly white at the core and deep amber at the edge.
+  // tunnel, so the metal is nearly white at its core and deep amber at the edge.
   base(ctx, ox, oy, '#4a4038');
   speckle(ctx, ox, oy, rng, ['#3d342d', '#584b40', '#332b25'], 90, 3);
   ctx.fillStyle = 'rgba(206, 208, 210, 0.18)';
@@ -368,7 +373,7 @@ function torchTile(ctx, ox, oy, rng) {
 }
 
 function fireTile(ctx, ox, oy, rng) {
-  // Flame, not lava: vertical tongues of hot colour on a transparent-looking hot core.
+  // Flame, not lava: vertical tongues of hot colour over a small hot root.
   base(ctx, ox, oy, '#e2430c');
   for (let i = 0; i < 7; i += 1) {
     const x = ox + 2 + Math.floor(rng() * 28);
@@ -389,13 +394,13 @@ function fireTile(ctx, ox, oy, rng) {
   core.addColorStop(1, 'rgba(255, 120, 30, 0)');
   ctx.fillStyle = core;
   ctx.fillRect(ox, oy, SIZE, SIZE);
-  // Cooler, darker tips at the top corners so a stack of cubes reads as licking tongues.
+  // Cooler, darker tips at the top corners, so a stack of cubes reads as licking tongues.
   ctx.fillStyle = 'rgba(120, 24, 4, 0.35)';
   ctx.fillRect(ox, oy, SIZE, 5);
 }
 
 function skinTile(ctx, ox, oy, rng) {
-  // The same warm tan as the held hand, with soot and a scorch that runs up from the collar.
+  // The same warm tan as the held hand, with soot and a scorch climbing from the collar.
   base(ctx, ox, oy, '#c08a63');
   speckle(ctx, ox, oy, rng, ['#b47e58', '#cb9871', '#a9724e'], 70, 2);
   for (let i = 0; i < 5; i += 1) {
@@ -405,8 +410,8 @@ function skinTile(ctx, ox, oy, rng) {
 }
 
 function faceTile(ctx, ox, oy, rng) {
-  // A miner's face, soot to the brow and eyes wide: at 512px in a dark tunnel this is what turns
-  // a warm brown box into a man.
+  // A miner's face: soot to the brow and eyes wide. At 512px in a dark tunnel this is what turns a
+  // warm brown box into a man.
   base(ctx, ox, oy, '#c08a63');
   speckle(ctx, ox, oy, rng, ['#b47e58', '#cb9871'], 40, 2);
   ctx.fillStyle = 'rgba(38, 24, 16, 0.72)';
@@ -414,7 +419,7 @@ function faceTile(ctx, ox, oy, rng) {
   ctx.fillStyle = 'rgba(24, 16, 12, 0.5)';
   ctx.fillRect(ox + 2, oy + 24, 10, 5);
   ctx.fillRect(ox + 21, oy + 25, 8, 4);
-  // Brows, eyes, and a set mouth: the three marks that read at any size.
+  // Brows, eyes and a set mouth: the three marks that read at any size.
   ctx.fillStyle = '#2b1a10';
   ctx.fillRect(ox + 6, oy + 12, 7, 2);
   ctx.fillRect(ox + 19, oy + 12, 7, 2);
@@ -433,7 +438,7 @@ function faceTile(ctx, ox, oy, rng) {
 }
 
 function tunicTile(ctx, ox, oy, rng) {
-  // Work leather over a wool shirt: dark, so the flames read against the body instead of it.
+  // Work leather over a wool shirt: dark enough that the flames read against the body, not over it.
   base(ctx, ox, oy, '#4a3a2c');
   speckle(ctx, ox, oy, rng, ['#3d2f23', '#564333', '#33271d'], 80, 3);
   ctx.fillStyle = '#2a2018';
@@ -454,6 +459,7 @@ function windowTile(ctx, ox, oy) {
   g.addColorStop(1, 'rgba(255, 190, 100, 0)');
   ctx.fillStyle = g;
   ctx.fillRect(ox + 2, oy + 2, 28, 28);
+  // Muntins: one upright, one crossbar.
   ctx.fillStyle = '#7a4d25';
   ctx.fillRect(ox + 14, oy + 2, 3, 28);
   ctx.fillRect(ox + 2, oy + 14, 28, 3);
@@ -461,7 +467,7 @@ function windowTile(ctx, ox, oy) {
   ctx.fillRect(ox + 5, oy + 5, 7, 2);
 }
 
-/** Draw one cloud puff field on its own transparent canvas. */
+/** One cloud puff field on a canvas of its own, transparent everywhere else. */
 function cloudSprite() {
   const c = document.createElement('canvas');
   c.width = 160;
@@ -479,6 +485,7 @@ function cloudSprite() {
     ctx.fillStyle = g;
     ctx.fillRect(x - r, y - r - 8, r * 2, r * 2 + 8);
   }
+  // A little grain, kept inside the puffs, so the cloud is not a flat gradient.
   ctx.globalCompositeOperation = 'source-atop';
   for (let i = 0; i < 120; i += 1) {
     ctx.fillStyle = `rgba(255, 250, 245, ${0.05 + rng() * 0.08})`;
@@ -529,6 +536,8 @@ export function createAtlas() {
     const ox = (index % COLS) * SIZE;
     const oy = Math.floor(index / COLS) * SIZE;
     const rng = makeRng(hashSeed(`skyfall-tile-${index}`));
+    // The overlay and the glow tiles own their transparency, and the beacon's core is never
+    // bevelled: a bevel there would draw a seam straight across the crystal.
     if (index === TILE.CRACK) {
       ctx.clearRect(ox, oy, SIZE, SIZE);
       crack(ctx, ox, oy, rng);
@@ -557,9 +566,9 @@ export function createAtlas() {
   return { canvas, tiles, cloud: cloudSprite(), size: SIZE, cols: COLS, rows: ROWS };
 }
 
-/** The UV rectangle of one atlas tile, with a tiny inset so nearest sampling cannot bleed. */
+/** The UV rectangle of one atlas tile, inset a hair so nearest sampling cannot bleed. */
 export function tileUv(index, cols = COLS, rows = ROWS) {
-  // Meshing asks for the same handful of tiles thousands of times per rebuild; memoise them.
+  // Meshing asks for the same handful of tiles thousands of times per rebuild, so memoise.
   const key = `${index}:${cols}:${rows}`;
   const cached = UV_MEMO.get(key);
   if (cached) return cached;

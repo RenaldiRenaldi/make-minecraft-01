@@ -1,6 +1,8 @@
-// A handful of 4x4 matrix routines, column-major like WebGL wants them. No library: the game
-// needs a perspective projection, a look-at view, and the inverse of their product for the sky.
+// The four 4x4 matrix routines the renderer needs, column-major to match WebGL's uniform layout:
+// an identity, a matrix product, a perspective projection, a look-at view, and the inverse of the
+// product (the sky shader walks the view rays with it). No matrix library, no allocation tricks.
 
+/** A fresh identity matrix. */
 export function mat4() {
   const m = new Float32Array(16);
   m[0] = 1;
@@ -10,7 +12,10 @@ export function mat4() {
   return m;
 }
 
-/** out = a * b (column-major, the order WebGL's projection * view needs). */
+/**
+ * out = a * b, column-major, which is the order WebGL's projection * view wants. b is walked a
+ * column at a time and each of its columns is spread across a's four columns.
+ */
 export function multiply(out, a, b) {
   const a00 = a[0], a01 = a[1], a02 = a[2], a03 = a[3];
   const a10 = a[4], a11 = a[5], a12 = a[6], a13 = a[7];
@@ -26,6 +31,7 @@ export function multiply(out, a, b) {
   return out;
 }
 
+/** A symmetric-frustum perspective projection; fovY is the full vertical field of view in radians. */
 export function perspective(out, fovY, aspect, near, far) {
   const f = 1 / Math.tan(fovY / 2);
   const nf = 1 / (near - far);
@@ -38,29 +44,33 @@ export function perspective(out, fovY, aspect, near, far) {
   return out;
 }
 
+/** A right-handed look-at view matrix from an eye point, a target point and an up hint. */
 export function lookAt(out, eye, center, up) {
   let zx = eye[0] - center[0];
   let zy = eye[1] - center[1];
   let zz = eye[2] - center[2];
   let len = Math.hypot(zx, zy, zz);
   if (len < 1e-6) {
-    // A camera exactly on its target has no view axis; look down -Z rather than divide by zero.
+    // The camera sits exactly on its target, so there is no view axis to normalise: aim down -Z
+    // instead of dividing by zero.
     zx = 0; zy = 0; zz = -1;
   } else {
     zx /= len; zy /= len; zz /= len;
   }
 
+  // The right axis is worldUp x viewAxis, normalised.
   let xx = up[1] * zz - up[2] * zy;
   let xy = up[2] * zx - up[0] * zz;
   let xz = up[0] * zy - up[1] * zx;
   len = Math.hypot(xx, xy, xz);
   if (len < 1e-6) {
-    // Looking straight up or down: pick any right vector perpendicular to the view axis.
+    // Looking straight up or straight down: any horizontal axis will do as the right one.
     xx = 1; xy = 0; xz = 0;
     len = 1;
   }
   xx /= len; xy /= len; xz /= len;
 
+  // The up axis closes the basis: viewAxis x right.
   const yx = zy * xz - zz * xy;
   const yy = zz * xx - zx * xz;
   const yz = zx * xy - zy * xx;
@@ -75,6 +85,7 @@ export function lookAt(out, eye, center, up) {
   return out;
 }
 
+/** out = a^-1 by the cofactor expansion. Returns null (and zeroes out) for a singular matrix. */
 export function invert(out, a) {
   const a00 = a[0], a01 = a[1], a02 = a[2], a03 = a[3];
   const a10 = a[4], a11 = a[5], a12 = a[6], a13 = a[7];
@@ -121,19 +132,21 @@ export function invert(out, a) {
 }
 
 /**
- * The right and up axes of a camera-facing quad for a look direction. The cloud field used to read
- * these straight off the view matrix, which quietly tied the billboards to the camera's layout;
- * deriving them from the direction keeps the maths in one place and the quads square to the view.
+ * The right and up axes of a quad that faces the camera along dir — the cloud billboards use it.
+ * Those axes used to be read off the view matrix, which tied every billboard to the camera's own
+ * layout; deriving them from the look direction keeps the maths in one place and the quads square
+ * to the view however the camera is built.
  */
 export function billboardBasis(right, up, dir) {
-  // right = normalize(worldUp x dir), up = dir x right
+  // right = normalize(worldUp x dir); up = dir x right.
   const rx = dir[2];
   const rz = -dir[0];
   const rlen = Math.hypot(rx, rz);
   const scale = rlen < 1e-5 ? 0 : 1 / rlen;
-  right[0] = rlen < 1e-5 ? 1 : rx * scale;
+  const flat = rlen < 1e-5;
+  right[0] = flat ? 1 : rx * scale;
   right[1] = 0;
-  right[2] = rlen < 1e-5 ? 0 : rz * scale;
+  right[2] = flat ? 0 : rz * scale;
 
   const ux = dir[1] * right[2] - dir[2] * right[1];
   const uy = dir[2] * right[0] - dir[0] * right[2];
@@ -144,8 +157,12 @@ export function billboardBasis(right, up, dir) {
   up[2] = uz / ulen;
 }
 
+/**
+ * A translation/rotation/scale matrix, R = Ry * Rx * Rz with the three scale factors on the
+ * columns. The highlight box, the beacon beam, the cracks and the falling blocks are all
+ * axis-aligned, so the no-rotation case takes a short path past the six trig calls.
+ */
 export function modelMatrix(out, x, y, z, sx = 1, sy = 1, sz = 1, rx = 0, ry = 0, rz = 0) {
-  // Most models (highlight box, beam, cracks) are axis-aligned; skip six trig calls for them.
   if (rx === 0 && ry === 0 && rz === 0) {
     out[0] = sx; out[1] = 0; out[2] = 0; out[3] = 0;
     out[4] = 0; out[5] = sy; out[6] = 0; out[7] = 0;
@@ -157,7 +174,6 @@ export function modelMatrix(out, x, y, z, sx = 1, sy = 1, sz = 1, rx = 0, ry = 0
   const cosY = Math.cos(ry), sinY = Math.sin(ry);
   const cosZ = Math.cos(rz), sinZ = Math.sin(rz);
 
-  // R = Ry * Rx * Rz, then scale the three columns.
   const m00 = cosY * cosZ + sinY * sinX * sinZ;
   const m01 = -cosY * sinZ + sinY * sinX * cosZ;
   const m02 = sinY * cosX;

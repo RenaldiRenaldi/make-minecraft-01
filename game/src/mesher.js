@@ -1,14 +1,15 @@
-// Turns voxel chunks into triangles for the GPU. Only faces that touch air are emitted, each
-// vertex carries a baked light value (face direction plus ambient occlusion from the blocks
-// around it) and a glow flag, so one static buffer gives the whole keep its soft, blocky shading.
+// Turns the voxel grid into triangles for the GPU. A face is emitted only where it touches air,
+// and every vertex carries a baked shade (the face's own direction light times the ambient
+// occlusion of the blocks around that corner) plus a glow flag, so one static buffer gives the
+// whole keep its soft blocky shading.
 
 import { BLOCKS, CHUNK, ID } from './config.js';
 import { tileUv } from './textures.js';
 
 export const FLOATS_PER_VERTEX = 7;
 
-// Six axis-aligned faces. Corners wind counter-clockwise seen from outside; `uv` is the corner's
-// fraction across the tile, and `axis`/`tangents` drive the ambient-occlusion samples.
+// The six axis-aligned faces. Corners wind counter-clockwise seen from outside; `uv` gives each
+// corner's fraction across its tile, and `axis` selects which pair of axes the AO samples walk.
 const FACES = [
   {
     dir: [1, 0, 0], light: 0.78, axis: 0,
@@ -45,7 +46,7 @@ const FACES = [
 const AO_SHADE = [0.44, 0.63, 0.82, 1];
 const TRI_ORDER = [0, 1, 2, 0, 2, 3];
 const SHADE_SCRATCH = [0, 0, 0, 0];
-// Tile UVs never change during a run: look each one up once per chunk build, not once per face.
+// A tile's UVs never change during a run, so each is looked up once per build rather than per face.
 const UV_CACHE = new Map();
 
 function uvFor(tile) {
@@ -70,6 +71,11 @@ function solid(world, x, y, z) {
   return id !== ID.AIR && BLOCKS[id] && BLOCKS[id].solid ? 1 : 0;
 }
 
+/**
+ * Ambient occlusion for one corner of one face: sample the two blocks beside the corner and the
+ * one diagonally between them, all on the air side of the face. A corner pinched by two neighbours
+ * is darkest; a fully open corner keeps the face's own light.
+ */
 function aoFor(world, x, y, z, face, corner) {
   const n = face.dir;
   const axis = face.axis;
@@ -92,14 +98,14 @@ function aoFor(world, x, y, z, face, corner) {
 }
 
 /**
- * Build one chunk's triangles: [x, y, z, u, v, shade, glow] per vertex, six vertices per face,
- * ready for gl.drawArrays. Returns null when the chunk holds no visible faces.
+ * One chunk as triangles: [x, y, z, u, v, shade, glow] per vertex, six vertices per face, ready
+ * for gl.drawArrays. Returns null if the chunk shows nothing.
  */
 export function buildChunk(world, cx, cy, cz) {
   const x0 = cx * CHUNK;
   const y0 = cy * CHUNK;
   const z0 = cz * CHUNK;
-  // Most of the 96x64x96 grid is empty sky; a cheap occupancy pass keeps meshing quick.
+  // Most of the 96x64x96 grid is empty sky, so a cheap occupancy sweep keeps meshing quick.
   let occupied = false;
   for (let y = y0; y < y0 + CHUNK && !occupied; y += 1) {
     for (let z = z0; z < z0 + CHUNK && !occupied; z += 1) {
@@ -150,9 +156,9 @@ export function buildChunk(world, cx, cy, cz) {
 }
 
 /**
- * A unit cube built from a block definition, so a prop can wear its own tile on top, side and
- * bottom — the same rule the world mesh follows. Torches, the miner's body and gold debris all
- * come through here; the crack overlay keeps the single-tile buildCube below.
+ * A unit cube built from a block definition, so a prop can wear its own tile on the top, side and
+ * bottom faces — the same rule the world mesh follows. Torches, the miner's body and the gold
+ * debris all come through here; the crack overlay uses the single-tile buildCube below.
  */
 export function buildBlockCube(def, glow = def.glow) {
   return buildCubeFaces(def.top, def.side, def.bottom, glow);
@@ -163,7 +169,7 @@ export function buildCube(tile, glow = 0) {
   return buildCubeFaces(tile, tile, tile, glow);
 }
 
-/** The shared cube emitter: one tile per face group, six faces, twelve triangles. */
+/** The one cube emitter: one tile per face, six faces, twelve triangles, centred on the origin. */
 function buildCubeFaces(topTile, sideTile, bottomTile, glow = 0) {
   const out = [];
   const tiles = [topTile, sideTile, sideTile, sideTile, sideTile, bottomTile];

@@ -1,6 +1,6 @@
-// One ambient pig for the keep: a blocky body, snout, ears, eyes and four legs, built from the
-// same cube path as falling blocks so it belongs to the same world. No pathfinding and no needs —
-// it walks a few blocks, stops, looks around, walks again, and never steps off the island.
+// The keep's one ambient pig: a blocky body, snout, ears, eyes and four legs, drawn through the
+// same cube path as the falling blocks so it belongs to the same world. It has no needs and no
+// pathfinding — it walks a few blocks, stops, looks about, walks again, and never steps off the isle.
 
 import { ID, ISLES } from './config.js';
 import { makeRng } from './random.js';
@@ -24,7 +24,7 @@ export class Pig {
     this.headTurn = 0;
   }
 
-  /** Ground height for a cell of the home isle, in feet-block units. */
+  /** The height of the turf the pig stands on, in feet-block units. */
   groundY() {
     return this.home.top + 1;
   }
@@ -41,6 +41,7 @@ export class Pig {
     return this.world.isSolid(bx, this.home.top, bz);
   }
 
+  /** Choose a wander target that is on the isle, out of the house, and over solid turf. */
   pickTarget() {
     for (let attempt = 0; attempt < 10; attempt += 1) {
       const angle = this.rng() * Math.PI * 2;
@@ -60,6 +61,7 @@ export class Pig {
 
   update(dt, playerPos = null) {
     if (this.timer > 0) {
+      // Resting: bleed the walk speed off, sway gently, and pick somewhere new when the timer is up.
       this.timer -= dt;
       this.speed += (0 - this.speed) * Math.min(1, dt * 8);
       this.phase += dt * 0.8;
@@ -80,6 +82,7 @@ export class Pig {
         this.speed += (PIG_SPEED - this.speed) * Math.min(1, dt * 5);
         const stepX = Math.sin(this.yaw) * this.speed * dt;
         const stepZ = Math.cos(this.yaw) * this.speed * dt;
+        // Look three steps ahead before moving: turf there or not decides whether this step happens.
         if (this.solidGround(this.x + stepX * 3, this.z + stepZ * 3)) {
           this.x += stepX;
           this.z += stepZ;
@@ -91,7 +94,7 @@ export class Pig {
     }
     this.bob = Math.sin(this.phase * 2) * 0.02 * Math.min(1, this.speed);
 
-    // Idle curiosity: a resting pig turns its head toward whoever is walking past, within reason.
+    // Idle curiosity: a pig standing still turns its head toward whoever walks past, within reason.
     let want = 0;
     if (this.speed < 0.05 && playerPos) {
       const dx = playerPos[0] - this.x;
@@ -106,7 +109,7 @@ export class Pig {
     this.headTurn += (want - this.headTurn) * Math.min(1, dt * 3.2);
   }
 
-  /** The pig as a handful of textured cubes: body, head, snout, ears, eyes, four legs. */
+  /** The pig as a handful of textured cubes: body, head, snout, ears, eyes and four legs. */
   cubes() {
     const resting = this.speed < 0.05;
     const lift = resting ? Math.sin(this.phase * 0.8) * 0.012 : this.bob;
@@ -117,6 +120,7 @@ export class Pig {
     const y = this.groundY() + lift;
     const ry = this.yaw;
     const parts = [];
+    // fw is along the pig's facing, side across it, up in world space.
     const put = (id, fw, side, up, sx, sy, sz, ryA = ry) => {
       parts.push({
         x: this.x + fx * fw + rx * side,
@@ -127,7 +131,8 @@ export class Pig {
     };
 
     put(ID.PIG, 0, 0, 0.72, 0.8, 0.62, 1.15);
-    // The head group turns about the neck as one piece: head, snout, ears and eyes ride together.
+    // Head, snout, ears and eyes turn about the neck as one piece, so the head group is placed
+    // through a rotation of the forward/side offset rather than being moved part by part.
     const turn = this.headTurn || 0;
     const cosT = Math.cos(turn);
     const sinT = Math.sin(turn);

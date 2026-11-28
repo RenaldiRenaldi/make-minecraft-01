@@ -1,7 +1,7 @@
-// The keep itself: a sparse voxel grid holding three sky islands, a pine-ish canopy, crystal
-// embers on the middle isle and a beacon on the far isle, plus a scatter of decorative islets in
-// the haze. It also owns the keep's integrity — the share of the home and middle isles' top-layer
-// blocks that still exist — and the voxel raycast the player's pickaxe and hammer use.
+// The keep itself: a sparse voxel grid holding three sky islands, a pine-ish canopy, crystal embers
+// on the middle isle, a beacon on the far isle and a haze of decorative islets. It also owns the
+// keep's integrity — the share of the home and middle isles' top-layer blocks still standing — and
+// the voxel raycast behind the pickaxe, the hammer and the block highlight.
 
 import { BLOCKS, CHUNK, ID, ISLES, MINE, WORLD } from './config.js';
 import { fbm2, forkRng, makeRng, valueNoise } from './random.js';
@@ -63,7 +63,7 @@ export class World {
     this.dirty.add(this.chunkKey(cx, cy, cz));
   }
 
-  /** Place a block, marking its chunk and any touching chunk for a mesh rebuild. */
+  /** Place a block, marking its chunk and every touching chunk for a mesh rebuild. */
   set(x, y, z, id) {
     if (!this.inside(x, y, z)) return ID.AIR;
     const at = this.index(x, y, z);
@@ -72,6 +72,7 @@ export class World {
     this.data[at] = id;
     this.standingCache = null;
     this.markDirty(x, y, z);
+    // A block on a chunk border also changes what its neighbour's mesh can see.
     if (x % CHUNK === 0) this.markDirty(x - 1, y, z);
     if (x % CHUNK === CHUNK - 1) this.markDirty(x + 1, y, z);
     if (y % CHUNK === 0) this.markDirty(x, y - 1, z);
@@ -81,7 +82,7 @@ export class World {
     return previous;
   }
 
-  /** Set without dirtying (generation only). */
+  /** Write a cell during generation, with no dirty tracking. */
   raw(x, y, z, id) {
     if (!this.inside(x, y, z)) return;
     this.data[this.index(x, y, z)] = id;
@@ -100,9 +101,10 @@ export class World {
   }
 
   /**
-   * The gold workings: a torch-lit tunnel cut through the rock under the home keep, with a stair
-   * down from the turf. Ore sits in the walls, floor and roof, and the rock around the tunnel is
-   * sealed, so the workings read as underground instead of as a hole punched through the island.
+   * The gold workings: a torch-lit tunnel driven through the rock under the home keep, with a
+   * stair down from the turf. Ore sits in the walls, floor and roof, and the rock around the
+   * tunnel is sealed, so the workings read as underground rather than as a hole punched through
+   * the island.
    */
   generateMine() {
     const home = this.isles.find((isle) => isle.kind === 'home') ?? ISLES.home;
@@ -124,12 +126,12 @@ export class World {
     for (let x = x0; x <= x1; x += 1) {
       for (let z = z0; z <= z1; z += 1) {
         for (let y = floor; y < roof; y += 1) dig(x, y, z);
-        // The floor is bedrock: a tunnel is no good if the void is under the boards.
+        // The floor is bedrock: a tunnel is no good with the void under the boards.
         if (!this.isSolid(x, floor - 1, z)) this.raw(x, floor - 1, z, ID.STONE);
       }
     }
 
-    // A stair from the turf down to the tunnel, so the workings can be walked into and out of.
+    // A stair from the turf down to the tunnel, so the workings can be walked into and back out.
     const stairX0 = cx + 1;
     const stairX1 = cx + 3;
     for (let step = 0; step < MINE.steps; step += 1) {
@@ -143,12 +145,12 @@ export class World {
 
     this.sealMine(carved, home);
 
-    // Ore in the seam rock, in clusters: a single glowing block reads as a stray, a seam reads
-    // as a reason to swing the pickaxe.
+    // Ore in the seam rock, in clusters: one glowing block reads as a stray, a seam reads as a
+    // reason to swing the pickaxe.
     const rng = forkRng(this.seed, 'gold-mine');
     const shell = [];
-    // The stair climbs through the far wall of the tunnel, so a few of these shell cells are open
-    // air: ore must never be dropped into a doorway the player has to walk through.
+    // The stair climbs through the far wall of the tunnel, so some shell cells are open air: ore
+    // must never be dropped into a doorway the player has to walk through.
     const addShell = (x, y, z) => {
       if (carved.has(keyOf(x, y, z))) return;
       shell.push([x, y, z]);
@@ -187,7 +189,7 @@ export class World {
     let side = -1;
     for (let x = x0 + 1; x <= x1; x += MINE.torchGap) {
       // The tunnel air runs from z0 to z1 + 1, so a bracket sits 0.16 in from the wall face it
-      // hangs on rather than buried inside the rock.
+      // hangs on instead of buried inside the rock.
       this.torches.push({
         x: x + 0.5,
         y: floor + MINE.height - 1.45,
@@ -213,7 +215,7 @@ export class World {
             const found = this.get(x + dx, ny, z + dz);
             if (found === ID.AIR) this.raw(x + dx, ny, z + dz, ID.STONE);
             // The shell is slate, not turf: left as found, the island's moss and grass bands show
-            // through as bright green patches in a torch-lit tunnel and the place changes climate.
+            // through as bright green patches in a torch-lit tunnel, and the place changes climate.
             else if (found === ID.MOSS || found === ID.GRASS || found === ID.DIRT) {
               this.raw(x + dx, ny, z + dz, ID.STONE);
             }
@@ -224,8 +226,8 @@ export class World {
   }
 
   /**
-   * True when the camera is under rock rather than under sky. A canopy is not a roof: leaves and
-   * bark stop the count, so standing under the tree stays outdoors and stays bright.
+   * True when the camera is under rock rather than under sky. A canopy is no roof: leaves and bark
+   * stop the count, so standing under the tree stays outdoors and stays bright.
    */
   undergroundAt(pos) {
     const x = Math.floor(pos[0]);
@@ -242,7 +244,7 @@ export class World {
     return cover >= 3;
   }
 
-  /** The wall torches nearest a point, for the renderer's four warm lights. */
+  /** The wall torches nearest a point, for the renderer's warm lights. */
   torchesNear(pos, max = 3) {
     return this.torches
       .map((torch) => ({ ...torch, dist: Math.hypot(torch.x - pos[0], torch.y - pos[1], torch.z - pos[2]) }))
@@ -250,7 +252,7 @@ export class World {
       .slice(0, max);
   }
 
-  /** A ragged, two-octave outline so no island reads as a circle from above. */
+  /** A ragged, two-octave outline, so no island reads as a circle from above. */
   radiusAt(isle, x, z) {
     const n = fbm2(this.noise, x * 0.22 + 13.7, z * 0.22 - 5.1);
     return isle.r * (0.86 + n * 0.16);
@@ -274,6 +276,8 @@ export class World {
         const wobble = this.noise(x * 0.24 + 4.2, z * 0.24 + 9.3);
         const depth = 2 + Math.round(Math.pow(t, 0.72) * (8 + r * 0.35) + wobble * 2.2);
 
+        // The top layer decides the island's colour: pale stone for the beacon platform, moss
+        // towards the rims and in random patches, turf everywhere else.
         let topId = ID.GRASS;
         if (isle.kind === 'beacon') topId = d < 2.4 ? ID.PALE : ID.GRASS;
         else if (t < 0.16 && this.rng() < 0.5) topId = ID.MOSS;
@@ -297,8 +301,8 @@ export class World {
   /**
    * The little keep-house: pale stone walls with basalt corner posts, a plank roof, an open door
    * and amber windows that glow like embers. It is built from the same voxels as the island, so it
-   * gets the same light, fog and shadows — and it stands on its own patch of bedrock, which is why
-   * that patch never appears in the crumble queue.
+   * takes the same light, fog and shadows — and it stands on its own patch of bedrock, which is
+   * why that patch never enters the crumble queue.
    */
   buildHouse(isle) {
     const cx = Math.round(isle.x) + 1;
@@ -336,7 +340,7 @@ export class World {
     }
     this.raw(cx, base + 1, z1, ID.WINDOW);
 
-    // A stepped plank roof with one block of eaves, plus a basalt chimney at the back corner.
+    // A stepped plank roof with one block of eaves, and a basalt chimney at the back corner.
     for (let x = x0 - 1; x <= x1 + 1; x += 1) {
       for (let z = z0 - 1; z <= z1 + 1; z += 1) this.raw(x, base + 3, z, ID.PLANK);
     }
@@ -424,8 +428,8 @@ export class World {
   }
 
   /**
-   * A slow sea of lava six blocks under the crossing to the beacon. It fills only the empty sky,
-   * so the islands hang over it, and the bridge is the only way across.
+   * A slow sea of lava six blocks under the crossing to the beacon. It fills only empty sky, so
+   * the islands hang above it and the bridge is the only way across.
    */
   buildLavaSea() {
     const cx = 49.5;
@@ -451,8 +455,8 @@ export class World {
       const cx = Math.round(ISLES.home.x + dx);
       const cz = Math.round(ISLES.home.z + dz);
       if (cx < 4 || cz < 4 || cx > this.sx - 5 || cz > this.sz - 5) continue;
-      // One radius per islet, not one per cell: a decorative islet should be a small coherent
-      // disc in the haze, not a speckled cloud of single blocks.
+      // One radius per islet, not one per cell: a decorative islet should be a small coherent disc
+      // in the haze, not a speckled cloud of single blocks.
       const rad = r * (0.82 + rng() * 0.26);
       for (let x = Math.floor(cx - r - 1); x <= Math.ceil(cx + r + 1); x += 1) {
         for (let z = Math.floor(cz - r - 1); z <= Math.ceil(cz + r + 1); z += 1) {
@@ -468,6 +472,7 @@ export class World {
     }
   }
 
+  /** Snapshot every top-layer cell of the home and middle isles: these are the blocks that fall. */
   collectCrust() {
     this.crustCells.length = 0;
     for (const isle of this.isles) {
@@ -489,8 +494,8 @@ export class World {
   }
 
   /**
-   * Standing crust cells. The count is cached until a block changes: the HUD asks for integrity
-   * every frame, but mining and collapses are the only things that can move this number.
+   * Standing crust cells. The count is cached until a block changes: the HUD asks for the integrity
+   * every frame, and only mining and collapses can move this number.
    */
   countCrust() {
     if (this.standingCache !== null) return this.standingCache;
@@ -528,8 +533,8 @@ export class World {
 }
 
 /**
- * Amanatides & Woo voxel traversal: the first solid block along a ray, with the face normal that
- * was crossed to enter it. Used for the pickaxe, the hammer and the block highlight.
+ * Amanatides & Woo voxel traversal: the first solid block along a ray, with the face normal crossed
+ * to enter it. Used for the pickaxe, the hammer and the block highlight.
  */
 export function raycast(world, origin, dir, maxDist = 6) {
   let x = Math.floor(origin[0]);
@@ -550,6 +555,7 @@ export function raycast(world, origin, dir, maxDist = 6) {
     if (world.isSolid(x, y, z)) {
       return { x, y, z, id: world.get(x, y, z), normal, distance: t };
     }
+    // Step into whichever neighbouring cell plane the ray reaches first.
     if (tMaxX < tMaxY && tMaxX < tMaxZ) {
       x += stepX;
       t = tMaxX;

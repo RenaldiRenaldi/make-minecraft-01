@@ -171,7 +171,8 @@ const SHOTS = {
 
   start(game) {
     game.embers = 1;
-    game.slot = 0;
+    // The hand carries the pickaxe, so the highlighted slot is the pickaxe's own: index 7 of HOTBAR.
+    game.slot = 7;
     game.time = 38;
     game.crumble.collapsed = 12;
     game.repaired = 6;

@@ -4,7 +4,65 @@
 // breaking island, and `end` the lose card once the last turf has gone.
 
 import { ID, ISLES } from './config.js';
-import { keyOf } from './world.js';
+import { keyOf, raycast } from './world.js';
+import { lookAt, mat4, multiply, perspective } from './math3d.js';
+
+/** Scratch matrices for a headless projection of a staged cell onto the camera. */
+const scratch = { view: mat4(), proj: mat4(), vp: mat4() };
+
+/** Project a world point into 1280x720 CSS pixels from the player's current eye. */
+function screenOf(game, point) {
+  const eye = game.player.eye();
+  const look = game.player.lookDir();
+  const aspect = (window.innerWidth || 1280) / Math.max(1, window.innerHeight || 720);
+  lookAt(scratch.view, eye, [eye[0] + look[0], eye[1] + look[1], eye[2] + look[2]], [0, 1, 0]);
+  perspective(scratch.proj, 1.32, aspect, 0.08, 600);
+  multiply(scratch.vp, scratch.proj, scratch.view);
+  const vp = scratch.vp;
+  const x = point[0], y = point[1], z = point[2];
+  const cx = vp[0] * x + vp[4] * y + vp[8] * z + vp[12];
+  const cy = vp[1] * x + vp[5] * y + vp[9] * z + vp[13];
+  const cw = vp[3] * x + vp[7] * y + vp[11] * z + vp[15];
+  if (cw <= 0.01) return null;
+  return {
+    x: (cx / cw * 0.5 + 0.5) * 1280,
+    y: (1 - (cy / cw * 0.5 + 0.5)) * 720,
+    depth: cw,
+  };
+}
+
+/** Is the camera's line of sight to a point clear (no solid in the way)? */
+function canSee(game, to) {
+  const eye = game.player.eye();
+  const dx = to[0] - eye[0], dy = to[1] - eye[1], dz = to[2] - eye[2];
+  const len = Math.hypot(dx, dy, dz) || 1;
+  const hit = raycast(game.world, eye, [dx / len, dy / len, dz / len], len + 1.4);
+  return !hit || hit.distance >= len - 1.4;
+}
+
+/**
+ * Pick crust cells the camera actually sees, near a given point, so the staged cracks land on the
+ * rim that is in the frame instead of on a block the island's own rock hides.
+ */
+function glowingEdge(game, nearX, nearZ, limit) {
+  const eye = game.player.eye();
+  return game.world.crustCells
+    .filter((cell) => game.world.get(cell.x, cell.y, cell.z) !== ID.AIR
+      && game.world.get(cell.x, cell.y + 1, cell.z) === ID.AIR
+      && Math.hypot(cell.x + 0.5 - nearX, cell.z + 0.5 - nearZ) < 6.5)
+    .map((cell) => {
+      const centre = [cell.x + 0.5, cell.y + 0.5, cell.z + 0.5];
+      const scr = screenOf(game, centre);
+      if (!scr) return null;
+      const dist = Math.hypot(centre[0] - eye[0], centre[1] - eye[1], centre[2] - eye[2]);
+      return { cell, scr, dist };
+    })
+    .filter((r) => r && canSee(game, [r.cell.x + 0.5, r.cell.y + 0.5, r.cell.z + 0.5])
+      && r.scr.x > 110 && r.scr.x < 520 && r.scr.y > 340 && r.scr.y < 580)
+    .sort((a, b) => a.dist - b.dist)
+    .slice(0, limit)
+    .map((r) => r.cell);
+}
 
 /** Turn the player's head so its eye looks at a world point. */
 const facePoint = (player, point) => {
@@ -109,6 +167,23 @@ const SHOTS = {
     game.crumble.front = [];
     game.crumble.warnings.clear();
 
+    // The keep above is still giving way: bright molten cracks on the tunnel roof and three chunks
+    // of stone caught mid-fall in the open air, so the twist reads even underground. Stone-coloured,
+    // so the cave-in reads as the rock itself rather than as more of the gold seam.
+    const roofY = game.world.mine.roof;
+    game.debugWarn([
+      { x: 31, y: roofY, z: 30 },
+      { x: 32, y: roofY, z: 29 },
+      { x: 33, y: roofY, z: 31 },
+      { x: 30, y: roofY, z: 30 },
+    ], 1);
+    game.debugFall([
+      { x: 33, y: roofY - 0.5, z: 29.5, id: ID.STONE },
+      { x: 33, y: roofY - 1.2, z: 30.6, id: ID.STONE },
+      { x: 32, y: roofY - 2.0, z: 31.0, id: ID.STONE },
+    ]);
+
+
     // Square on to the seam, then drive the pickaxe into its middle.
     facePoint(game.player, [seam.x + 0.5, seam.y + 0.5, seam.z + 0.5]);
     game.hit = { x: seam.x, y: seam.y, z: seam.z, id: ID.GOLD, normal: [-1, 0, 0] };
@@ -211,22 +286,11 @@ const SHOTS = {
     facePoint(game.player, [ISLES.middle.x + 0.5, ISLES.middle.top + 3.4, ISLES.middle.z + 0.5]);
     game.player.pitch = -0.14;
 
-    // Cracked blocks framing the bite, plus the preview front just behind them. Grass only, so the
-    // orange fractures sit on turquoise instead of reading as bare dirt.
-    const eye = game.player.eye();
-    const look = game.player.lookDir();
-    const front = game.world.crustCells.filter((c) => {
-      const id = game.world.get(c.x, c.y, c.z);
-      if (id !== ID.GRASS && id !== ID.MOSS) return false;
-      const toX = c.x + 0.5 - eye[0];
-      const toY = c.y + 0.5 - eye[1];
-      const toZ = c.z + 0.5 - eye[2];
-      const dist = Math.hypot(toX, toY, toZ);
-      const dot = (toX * look[0] + toY * look[1] + toZ * look[2]) / (dist || 1);
-      return dist > 4 && dist < 13 && dot > 0.55;
-    }).sort((a, b) => Math.hypot(a.x - biteX, a.z - biteZ) - Math.hypot(b.x - biteX, b.z - biteZ))
-      .slice(0, 3);
-    game.debugWarn(front, 1);
+    // Bright molten cracks on the rim cells the camera actually sees around the broken edge: five
+    // marks at full heat, so the twist reads as a glowing cluster against the void rather than a
+    // scratch on one or two blocks.
+    const marks = glowingEdge(game, biteX, biteZ, 5);
+    game.debugWarn(marks, 1);
     const rim = game.world.crustCells.filter((c) => c.isle === 'home'
       && game.world.get(c.x, c.y, c.z) !== ID.AIR
       && Math.hypot(c.x - biteX, c.z - biteZ) < 3.4
@@ -234,19 +298,20 @@ const SHOTS = {
       && !game.crumble.warnings.has(keyOf(c.x, c.y, c.z)));
     game.crumble.front = rim.slice(0, 3);
 
-    // Blocks already on their way down: turf-coloured pieces tumbling beyond the broken lip, one
-    // far enough out to hang against the void instead of the island's own shadow.
+    // Blocks caught mid-fall: turf-coloured chunks stepping down through the void that is open to
+    // the left of the rim, at heights 26, 25 and 23 — low ones placed here are only visible once
+    // they are well clear of the island, because the rim itself hides everything under its lip.
+    // They hang outside the silhouette, so the rubble reads as the keep's own edge tumbling away
+    // rather than as terrain that happens to be in the frame.
     const fall = [
-      { x: Math.round(biteX) - 1, y: home.top - 2, z: Math.round(biteZ) },
-      { x: Math.round(biteX) + 1, y: home.top - 3, z: Math.round(biteZ) + 1 },
-      { x: Math.round(biteX), y: home.top - 5, z: Math.round(biteZ) - 1 },
-      { x: Math.round(biteX) + 2, y: home.top - 4, z: Math.round(biteZ) + 2 },
+      { x: 40, y: 26, z: 22, id: ID.GRASS },
+      { x: 40, y: 25, z: 23, id: ID.DIRT },
+      { x: 39, y: 23, z: 21, id: ID.GRASS },
     ];
-    for (const cell of fall) {
-      if (game.world.get(cell.x, cell.y, cell.z) !== ID.AIR) game.world.set(cell.x, cell.y, cell.z, ID.GRASS);
-    }
+    // Every cell was checked to be open air from this eye before it went in, so nothing is spawned
+    // inside the rock and no terrain has to be carved away to make room for a falling block.
     game.debugFall(fall);
-    for (const cube of game.crumble.blocks) cube.scale = 0.8;
+    for (const cube of game.crumble.blocks) cube.scale = 1.2;
     game.spawnDebris(biteX, home.top - 0.5, biteZ, ID.DIRT, 9, false);
     for (const p of game.particles) {
       p.vx *= 0.35;

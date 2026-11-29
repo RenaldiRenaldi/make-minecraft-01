@@ -807,10 +807,12 @@ export class Game {
     const warnings = this.crumble.overlays();
     if (this.mining.progress > 0 && this.hit) {
       // The block being cut wears the same crack overlay as a collapsing one, grown by the swing.
+      // It is a swing, not a collapse, so it carries no heat wash of its own.
       warnings.push({
         x: this.hit.x, y: this.hit.y, z: this.hit.z,
         progress: Math.min(1, this.mining.progress / MINE_TIME),
         preview: false,
+        mine: true,
       });
     }
 
@@ -934,7 +936,7 @@ export class Game {
   /** Put blocks in the air on their way down; they keep falling once the clock resumes. */
   debugFall(cells) {
     for (const cell of cells) {
-      const id = this.world.get(cell.x, cell.y, cell.z) || ID.DIRT;
+      const id = cell.id ?? this.world.get(cell.x, cell.y, cell.z) ?? ID.DIRT;
       this.crumble.spawnFalling(cell.x, cell.y, cell.z, id, -1.2, 1);
     }
   }

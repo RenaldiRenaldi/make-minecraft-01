@@ -137,14 +137,20 @@ const OVERLAY_FS = `
 precision mediump float;
 uniform sampler2D uTex;
 uniform float uOpacity;
+uniform float uHeat;
 uniform float uTime;
 varying vec2 vUV;
 void main() {
   vec4 tex = texture2D(uTex, vUV);
   float pulse = 0.72 + 0.28 * sin(uTime * 7.0);
   vec3 molten = mix(vec3(1.0, 0.34, 0.08), vec3(1.0, 0.72, 0.3), pulse);
-  float a = tex.a * uOpacity;
-  gl_FragColor = vec4(molten * tex.a * (0.65 + pulse * 0.3), a);
+  // The atlas holds eight by four tiles, so fract() turns the atlas UV into face-local UV. A hot
+  // wash breathing in the middle of the face is what makes a marked block read as glowing from
+  // across the island, not just as a scratch when the camera is close.
+  vec2 local = fract(vUV * vec2(8.0, 4.0));
+  float heat = uHeat * smoothstep(0.62, 0.05, length(local - 0.5));
+  float a = clamp(max(tex.a * uOpacity, heat), 0.0, 1.0);
+  gl_FragColor = vec4(molten * (0.7 + pulse * 0.3), a);
 }`;
 
 const SPRITE_VS = `
@@ -697,13 +703,19 @@ export class Renderer {
 
     const uMVP = this.uniform(this.overlay, 'uMVP');
     const uOpacity = this.uniform(this.overlay, 'uOpacity');
+    const uHeat = this.uniform(this.overlay, 'uHeat');
 
     for (const warn of warnings) {
       modelMatrix(this.model, warn.x + 0.5, warn.y + 0.5, warn.z + 0.5, 1.035, 1.035, 1.035);
       multiply(this.mvp, this.vp, this.model);
       gl.uniformMatrix4fv(uMVP, false, this.mvp);
-      // A preview is fainter than a real mark: it is a warning of a warning.
-      gl.uniform1f(uOpacity, warn.preview ? 0.2 + warn.progress * 0.3 : 0.55 + warn.progress * 0.35);
+      // A preview is fainter than a real mark: it is a warning of a warning. A real mark heats its
+      // whole face as its warning runs out, so the block is still legible at thumbnail size; the
+      // pickaxe's own cutting crack stays thin, because it is a swing and not a collapse.
+      gl.uniform1f(uOpacity, warn.preview ? 0.2 + warn.progress * 0.3 : 0.6 + warn.progress * 0.4);
+      gl.uniform1f(uHeat, warn.mine ? 0
+        : warn.preview ? warn.progress * 0.25
+          : warn.progress * warn.progress * 0.85);
 
       gl.bindBuffer(gl.ARRAY_BUFFER, this.crackVbo.vbo);
       if (a.pos >= 0) {

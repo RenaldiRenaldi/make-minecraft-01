@@ -52,13 +52,15 @@ const SHOTS = {
     // Underground at the gold face: torch light on the rock, the pickaxe buried in a seam, and the
     // mine's last shift still burning where the ore runs richest.
     const seam = { x: 34, y: 20, z: 30 };
-    // Close to the fire but still within reach of the seam: the burning man frames the shot, and the
-    // gold he was working has to stay past him rather than under his feet.
+    // Far enough back that both figures stand head to toe above the hotbar, which is as close as the
+    // tunnel allows before their boots drop behind it.
     const px = 28.2;
     const pz = 30.6;
     game.teleport(px, pz, 0, 0, game.world.mine.floor);
-    // A zombie stands between the player and the burning miner: the thing being faced.
-    game.setZombie(30.3, 30.1, Math.atan2(px - 30.3, -(pz - 30.1)));
+    // Two sides of the tunnel, one figure each: the burning miner against the left wall and the
+    // zombie against the right, with open air between them so neither blocks the other.
+    game.setMiner(31.6, 29.55, Math.atan2(px - 31.6, pz - 29.55));
+    game.setZombie(31.5, 31.35, Math.atan2(px - 31.5, pz - 31.35));
     // The island overhead is still crumbling, and the HUD keeps telling that story down here.
     game.shock(72, 6, [{ x: px, z: pz, r: 3 }]);
     game.embers = 2;

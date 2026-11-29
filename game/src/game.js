@@ -943,6 +943,14 @@ export class Game {
     this.world.placedSites.set(keyOf(x, y, z), this.crumble.clock);
   }
 
+  /** Place the miner for a staged shot: same live entity, just standing where the frame needs it. */
+  setMiner(x, z, yaw) {
+    this.miner.x = x;
+    this.miner.z = z;
+    this.miner.y = this.world.mine.floor;
+    this.miner.yaw = yaw;
+  }
+
   /** Place the zombie for a staged shot: same live entity, just standing where the frame needs it. */
   setZombie(x, z, yaw) {
     this.zombie.x = x;

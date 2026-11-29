@@ -289,8 +289,10 @@ export class Game {
     if (this.mode === 'title') {
       // The title is a live establishing shot: the pig wanders behind the poster and the camera
       // drifts on a short arc, so the world is already running when the player presses Play.
-      this.pig.update(step);
-      this.updateTitleCamera();
+      if (!this.staging) {
+        this.pig.update(step);
+        this.updateTitleCamera();
+      }
       return;
     }
 

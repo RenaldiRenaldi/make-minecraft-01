@@ -7,7 +7,7 @@
 // thing on the bar — are painted once when the bar is built, because their art never changes; only
 // the counts over them do.
 
-import { BLOCKS, CRUMBLE, HOTBAR } from './config.js';
+import { BLOCKS, CRUMBLE, HOTBAR, ID } from './config.js';
 
 /** Looking an id up is allowed to fail: a missing decoration must never break a frame. */
 const node = (id) => document.getElementById(id);
@@ -124,6 +124,86 @@ function stampBlock(ctx, atlas, id, size) {
   }
 }
 
+/** The two tool ids: they fill a hotbar slot but have no block to stamp. */
+const toolOf = (id) => (id === ID.SWORD ? 'sword' : id === ID.PICKAXE ? 'pickaxe' : null);
+
+/**
+ * A tool slot's icon: the same shapes the hand draws, painted small enough for the bar. Tools are
+ * not blocks, so stamping an atlas tile would have shown turf in the sword's slot.
+ */
+export function toolIcon(weapon, size = 80) {
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const u = (n) => size * n;
+
+  if (weapon === 'sword') {
+    ctx.save();
+    ctx.translate(u(0.5), u(0.52));
+    ctx.rotate(-0.72);
+
+    // Blade, with a dark spine and a lit edge.
+    ctx.fillStyle = '#5fd3e2';
+    ctx.fillRect(-u(0.075), -u(0.42), u(0.15), u(0.62));
+    ctx.fillStyle = 'rgba(12,60,66,0.42)';
+    ctx.fillRect(-u(0.075), -u(0.42), u(0.04), u(0.62));
+    ctx.fillStyle = 'rgba(255,255,255,0.42)';
+    ctx.fillRect(u(0.03), -u(0.42), u(0.035), u(0.62));
+
+    // Tip.
+    ctx.fillStyle = '#5fd3e2';
+    ctx.beginPath();
+    ctx.moveTo(-u(0.075), -u(0.42));
+    ctx.lineTo(u(0.075), -u(0.42));
+    ctx.lineTo(0, -u(0.54));
+    ctx.closePath();
+    ctx.fill();
+
+    // Guard, grip, pommel.
+    ctx.fillStyle = '#2f8a7b';
+    ctx.fillRect(-u(0.2), u(0.2), u(0.4), u(0.075));
+    ctx.fillStyle = '#6b4a2b';
+    ctx.fillRect(-u(0.055), u(0.275), u(0.11), u(0.2));
+    ctx.fillStyle = '#2f8a7b';
+    ctx.beginPath();
+    ctx.arc(0, u(0.5), u(0.07), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  } else {
+    ctx.save();
+    ctx.translate(u(0.5), u(0.52));
+    ctx.rotate(-0.45);
+
+    // Shaft.
+    ctx.fillStyle = '#6b4a2b';
+    ctx.fillRect(-u(0.055), -u(0.2), u(0.11), u(0.66));
+    ctx.fillStyle = 'rgba(255,236,205,0.22)';
+    ctx.fillRect(-u(0.055), -u(0.2), u(0.035), u(0.66));
+
+    // Head: a slate crescent with a bright bevel.
+    ctx.fillStyle = '#3f5666';
+    ctx.beginPath();
+    ctx.moveTo(-u(0.34), -u(0.14));
+    ctx.quadraticCurveTo(0, -u(0.46), u(0.34), -u(0.14));
+    ctx.lineTo(u(0.27), u(0.02));
+    ctx.quadraticCurveTo(0, -u(0.24), -u(0.27), u(0.02));
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = 'rgba(190,220,235,0.36)';
+    ctx.beginPath();
+    ctx.moveTo(-u(0.3), -u(0.14));
+    ctx.quadraticCurveTo(0, -u(0.42), u(0.3), -u(0.14));
+    ctx.lineTo(u(0.27), -u(0.08));
+    ctx.quadraticCurveTo(0, -u(0.34), -u(0.27), -u(0.08));
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  return canvas;
+}
+
 /** The three integrity bands, split where the sky splits. */
 function bandOf(pct) {
   if (pct < CRUMBLE.danger) return 'crit';
@@ -221,12 +301,14 @@ export class Hud {
       cap.className = 'slot__key';
       cap.textContent = String(index + 1);
 
-      const icon = isoBlock(this.atlas, id, 80);
+      const tool = toolOf(id);
+      const icon = tool ? toolIcon(tool, 80) : isoBlock(this.atlas, id, 80);
       icon.setAttribute('aria-hidden', 'true');
 
+      // A tool is never used up, so its slot carries no count at all.
       const count = document.createElement('span');
       count.className = 'slot__count';
-      count.textContent = '0';
+      count.textContent = tool ? '' : '0';
 
       cell.append(cap, icon, count);
       batch.append(cell);
@@ -236,9 +318,13 @@ export class Hud {
     this.el.hotbar.append(batch);
   }
 
-  /** Repaint the held-block stamp into its cache canvas. */
+  /** Repaint the held-block stamp into its cache canvas; a tool leaves it empty. */
   paintCache(id) {
-    stampBlock(this.cache.getContext('2d'), this.atlas, id, this.cache.width);
+    const ctx = this.cache.getContext('2d');
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, this.cache.width, this.cache.height);
+    if (toolOf(id)) return;
+    stampBlock(ctx, this.atlas, id, this.cache.width);
   }
 
   /**
@@ -268,11 +354,18 @@ export class Hud {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, size, size);
 
+    // Whichever tool the selected slot is, the hand carries it; otherwise the selected block is in
+    // the left hand and the standing tool (the pickaxe) is across the lower right.
+    const selectedTool = toolOf(id);
+    const weapon = selectedTool ?? this.heldWeapon;
+
     // The block in hand, low and left: it frames the pickaxe without arguing with it.
-    ctx.save();
-    ctx.globalAlpha = mode === 'mine' ? 0.55 : 0.95;
-    ctx.drawImage(this.cache, u(0.02), u(0.47), u(0.46), u(0.46));
-    ctx.restore();
+    if (!selectedTool) {
+      ctx.save();
+      ctx.globalAlpha = mode === 'mine' ? 0.55 : 0.95;
+      ctx.drawImage(this.cache, u(0.02), u(0.47), u(0.46), u(0.46));
+      ctx.restore();
+    }
 
     // The forearm, entering from the bottom-right corner under the fist.
     ctx.save();
@@ -283,7 +376,7 @@ export class Hud {
     band(-u(0.04), u(0.064), u(0.4), u(0.036), 'rgba(84,48,28,0.26)');
     ctx.restore();
 
-    if (this.heldWeapon === 'sword') {
+    if (weapon === 'sword') {
       // Sword: a long cyan blade diagonal across the frame, hilt in the fist.
       ctx.save();
       ctx.translate(u(0.74), u(0.78));
@@ -479,14 +572,16 @@ export class Hud {
       this.drawHeld(id, 'idle');
     }
 
-    // Counts are the only part of the bar that ever moves.
+    // Counts are the only part of the bar that ever moves. A tool slot has no count and is never
+    // emptied: the pickaxe and the sword are not stock, they are what the hand holds.
     for (let index = 0; index < this.cells.length; index += 1) {
       const cell = this.cells[index];
-      const amount = state.counts[index] ?? 0;
+      const tool = toolOf(HOTBAR[index]);
+      const amount = tool ? null : (state.counts[index] ?? 0);
       if (this.memo[`c${index}`] === amount) continue;
       this.memo[`c${index}`] = amount;
-      cell.count.textContent = String(amount);
-      cell.node.classList.toggle('empty', amount <= 0);
+      cell.count.textContent = tool ? '' : String(amount);
+      cell.node.classList.toggle('empty', !tool && amount <= 0);
     }
 
     this.set('time', this.el.time, formatClock(state.time));

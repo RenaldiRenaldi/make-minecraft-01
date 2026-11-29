@@ -1,9 +1,9 @@
 // Screenshot staging. A stage poses the live run — real player, HUD, crumble warnings and falling
-// blocks — then freezes the clock so the capture is stable: `?shot=mine` is the hero action frame at
-// the underground gold face, `build` the plank span toward the beacon, `start` the first look at the
-// keep, and `end` the lit-beacon win card.
+// blocks — then freezes the clock so the capture is stable: `?shot=title` is the poster over the
+// keep, `mine` the hero action frame at the underground gold face, `start` the first look at the
+// breaking island, and `end` the lose card once the last turf has gone.
 
-import { HOTBAR, ID, ISLES } from './config.js';
+import { ID, ISLES } from './config.js';
 import { keyOf } from './world.js';
 
 /** Turn the player's head so its eye looks at a world point. */
@@ -48,6 +48,43 @@ function isleAxis() {
 }
 
 const SHOTS = {
+  title(game) {
+    // The title card over a live establishing shot of the keep: the poster carries the name, and
+    // the island behind it is already turning.
+    game.titleTime = 0;
+    game.updateTitleCamera();
+    game.pig.x = 27.4;
+    game.pig.z = 29.6;
+    game.pig.yaw = -2.7;
+    game.pig.targetX = 27.4;
+    game.pig.targetZ = 29.6;
+    game.pig.speed = 0;
+
+    // The cover carries the twist too: the east rim — the one edge the poster leaves in view, at
+    // the right of the frame — is already giving way. The bite is cut out of the real crust, its
+    // neighbours are cracked orange and the pieces are tumbling into the void beside it.
+    const top = ISLES.home.top;
+    const bite = [[35, 33], [35, 32], [35, 31], [34, 32], [35, 30]];
+    for (const [x, z] of bite) {
+      game.world.set(x, top, z, ID.AIR);
+      game.world.set(x, top - 1, z, ID.AIR);
+    }
+    // Turf-coloured pieces: the cubes are spawned from the block they were, so the rubble reads as
+    // the keep's own green edge tumbling against the void instead of as anonymous brown dirt.
+    const pieces = [
+      { x: 35, y: top - 3, z: 32, id: ID.MOSS },
+      { x: 35, y: top - 5, z: 31, id: ID.GRASS },
+      { x: 34, y: top - 4, z: 33, id: ID.GRASS },
+      { x: 34, y: top - 6, z: 32, id: ID.MOSS },
+      { x: 35, y: top - 8, z: 33, id: ID.GRASS },
+      { x: 34, y: top - 9, z: 31, id: ID.MOSS },
+    ];
+    for (const piece of pieces) game.world.set(piece.x, piece.y, piece.z, piece.id);
+    game.debugFall(pieces);
+    for (const cube of game.crumble.blocks) cube.scale = 0.8;
+    game.debugWarn([[34, 34], [34, 33], [33, 35], [34, 31], [33, 31], [34, 35], [34, 34], [34, 30]]
+      .map(([x, z]) => ({ x, y: top, z })), 1);
+  },
   mine(game) {
     // Underground at the gold face: torch light on the rock, the pickaxe buried in a seam, and the
     // mine's last shift still burning where the ore runs richest.
@@ -65,8 +102,8 @@ const SHOTS = {
     game.shock(72, 6, [{ x: px, z: pz, r: 3 }]);
     game.embers = 2;
     game.gold = 6;
-    game.slot = 2;
-    game.counts[2] = 14;
+    // The hand carries the sword, so the highlighted slot is the sword's own: index 8 of HOTBAR.
+    game.slot = 8;
     game.time = 44;
     game.crumble.collapsed = 9;
     game.crumble.front = [];
@@ -78,13 +115,11 @@ const SHOTS = {
     game.mining = { key: keyOf(seam.x, seam.y, seam.z), progress: 0.84, stage: 3, id: ID.GOLD, cooldown: 0 };
     game.spawnDebris(seam.x, seam.y + 0.5, seam.z, ID.GOLD, 10, false);
     game.shotToast = '+1 Gold Ore';
-    // The hand now carries a sword, swung toward the zombie rather than the pickaxe.
-    game.hud.setHeldWeapon('sword');
-    game.hud.paintCache(HOTBAR[game.slot]);
-    game.hud.drawHeld(HOTBAR[game.slot], 'idle');
+    // syncHud paints the held item from the slot, so the highlighted SWORD slot and the cyan sword
+    // in the hand are one decision rather than two.
+    game.syncHud();
     // Freeze the held sword mid-swing, so the shot reads as a strike and not a pose.
     game.hud.el.held.classList.add('swing');
-    game.syncHud();
   },
 
   build(game) {
@@ -115,6 +150,11 @@ const SHOTS = {
     const tipX = from.x + ux * (startD + 5);
     const tipZ = from.z + uz * (startD + 5);
     game.spawnDebris(tipX, deckY + 0.6, tipZ, ID.PLANK, 8, false);
+    game.debugFall([
+      { x: Math.round(tipX) - 1, y: deckY - 2, z: Math.round(tipZ) },
+      { x: Math.round(tipX) + 1, y: deckY - 4, z: Math.round(tipZ) + 1 },
+    ]);
+    for (const cube of game.crumble.blocks) cube.scale = 0.6;
 
     // Stand at the near end of the deck, so it recedes to the beam with the void on both sides.
     const px = from.x + ux * (startD + 0.4);
@@ -122,7 +162,7 @@ const SHOTS = {
     game.teleport(px, pz, Math.atan2(ux, -uz), -0.08, deckY + 1);
     facePoint(game.player, [beacon.x + 0.5, ISLES.beacon.top + 4, beacon.z + 0.5]);
     game.player.pitch = -0.15;
-    markWarnings(game, 0, 0.7, 18, 0.35);
+    markWarnings(game, 4, 0.85, 18, 0.3);
     game.crumble.front = game.world.crustCells.filter((c) => c.isle === 'middle'
       && game.world.get(c.x, c.y, c.z) !== ID.AIR
       && Math.hypot(c.x - from.x, c.z - from.z) < 4.2).slice(0, 2);
@@ -150,7 +190,7 @@ const SHOTS = {
 
     // Most of the fall has already happened: keep the footing around the camera, the house, the
     // tree and the pig, and let the rest of the turf go, so the integrity bar tells the story.
-    game.shock(56, 8, [
+    game.shock(70, 8, [
       { x: px, z: pz, r: 4 },
       { x: home.x + 1, z: home.z + 4, r: 4.6 },
       { x: home.x + 5, z: home.z - 1, r: 2.4 },
@@ -193,13 +233,19 @@ const SHOTS = {
       && !game.crumble.warnings.has(keyOf(c.x, c.y, c.z)));
     game.crumble.front = rim.slice(0, 3);
 
-    // Blocks already on their way down, small and tumbling beyond the broken lip.
-    game.debugFall([
+    // Blocks already on their way down: turf-coloured pieces tumbling beyond the broken lip, one
+    // far enough out to hang against the void instead of the island's own shadow.
+    const fall = [
       { x: Math.round(biteX) - 1, y: home.top - 2, z: Math.round(biteZ) },
       { x: Math.round(biteX) + 1, y: home.top - 3, z: Math.round(biteZ) + 1 },
       { x: Math.round(biteX), y: home.top - 5, z: Math.round(biteZ) - 1 },
-    ]);
-    for (const cube of game.crumble.blocks) cube.scale = 0.62;
+      { x: Math.round(biteX) + 2, y: home.top - 4, z: Math.round(biteZ) + 2 },
+    ];
+    for (const cell of fall) {
+      if (game.world.get(cell.x, cell.y, cell.z) !== ID.AIR) game.world.set(cell.x, cell.y, cell.z, ID.GRASS);
+    }
+    game.debugFall(fall);
+    for (const cube of game.crumble.blocks) cube.scale = 0.8;
     game.spawnDebris(biteX, home.top - 0.5, biteZ, ID.DIRT, 9, false);
     for (const p of game.particles) {
       p.vx *= 0.35;
@@ -211,19 +257,26 @@ const SHOTS = {
   },
 
   end(game) {
-    game.shock(71, 2);
-    game.embers = 3;
+    // The keep fell: integrity at zero, the end card reads the consequence.
+    game.shock(0, 2, []);
+    game.embers = 0;
     game.time = 97;
     game.repaired = 18;
-    game.crumble.collapsed = 34;
+    game.crumble.collapsed = 60;
     game.syncHud();
-    game.finish(true, 'beacon');
+    game.finish(false, 'collapse');
   },
 };
 
 export async function stageShot(game, name) {
   game.hud.silent = true;
-  game.begin();
+  if (name === 'title') {
+    game.mode = 'title';
+    game.hud.showTitle(game.best);
+    game.hud.setHudVisible(false);
+  } else {
+    game.begin();
+  }
   game.freeze();
   game.hud.el.held.classList.remove('swing', 'place');
   game.hud.el.toasts.innerHTML = '';

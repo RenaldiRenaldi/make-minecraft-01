@@ -124,6 +124,8 @@ export const ID = {
   ZOMBIE_SKIN: 24,
   ZOMBIE_SHIRT: 25,
   ZOMBIE_PANTS: 26,
+  PICKAXE: 27,
+  SWORD: 28,
 };
 
 /**
@@ -264,10 +266,18 @@ export const BLOCKS = {
     name: 'Pig Eye', top: TILE.PIG_EYE, side: TILE.PIG_EYE, bottom: TILE.PIG_EYE,
     solid: false, glow: 0, drop: 0,
   },
+  [ID.PICKAXE]: {
+    name: 'Pickaxe', top: 0, side: 0, bottom: 0,
+    solid: false, glow: 0, drop: 0,
+  },
+  [ID.SWORD]: {
+    name: 'Sword', top: 0, side: 0, bottom: 0,
+    solid: false, glow: 0, drop: 0,
+  },
 };
 
-/** The player's seven build slots, in hotbar order (keys 1-7). */
-export const HOTBAR = [ID.PLANK, ID.DIRT, ID.STONE, ID.MOSS, ID.BARK, ID.LEAF, ID.BASALT];
+/** The player's build slots, in hotbar order (keys 1-9): seven blocks, then the two tools. */
+export const HOTBAR = [ID.PLANK, ID.DIRT, ID.STONE, ID.MOSS, ID.BARK, ID.LEAF, ID.BASALT, ID.PICKAXE, ID.SWORD];
 
 /** The keep's three islands and the small decorative islets around them. */
 export const ISLES = {

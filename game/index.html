@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>SKYFALL KEEP — hold the floating keep</title>
+  <title>EMBERKEEP — hold the floating keep</title>
   <meta name="description" content="A first-person voxel survival build: mine, place, double-jump and repair a crumbling floating island before it falls into the void." />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230d1c26'/%3E%3Cpath d='M16 5 27 11v10L16 27 5 21V11z' fill='%233fd0b6'/%3E%3Cpath d='M16 12v9M11 16h10' stroke='%23ffb45c' stroke-width='2'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="./style.css" />
 </head>
 <body>
-  <canvas id="scene" aria-label="SKYFALL KEEP game view"></canvas>
+  <canvas id="scene" aria-label="EMBERKEEP game view"></canvas>
   <div id="danger" aria-hidden="true"></div>
   <div id="flash" aria-hidden="true"></div>
 
@@ -68,13 +68,13 @@
     <div class="toasts" id="toasts"></div>
 
     <div class="hotbar-wrap">
-      <div class="hotbar__label" id="hotbar-label">Build slots · 1-7</div>
+      <div class="hotbar__label" id="hotbar-label">Build slots · 1-9</div>
       <div class="hotbar" id="hotbar" role="toolbar" aria-label="Build slots"></div>
     </div>
 
     <div class="card hint" id="hint">
       <div class="hint__row"><kbd>WASD</kbd> move · <kbd>Mouse</kbd> look · <kbd>Space</kbd> jump ×2</div>
-      <div class="hint__row"><kbd>LMB</kbd> mine · <kbd>RMB</kbd> place · <kbd>1-7</kbd> blocks</div>
+      <div class="hint__row"><kbd>LMB</kbd> mine · <kbd>RMB</kbd> place · <kbd>1-9</kbd> slots</div>
       <div class="hint__row"><kbd>E</kbd> beacon · <kbd>Esc</kbd> pause · <kbd>M</kbd> mute</div>
     </div>
 
@@ -84,7 +84,7 @@
   <section class="screen" id="screen-title">
     <div class="poster">
       <span class="poster__kicker">A skyblock keep in the void</span>
-      <h1>SKYFALL<span>KEEP</span></h1>
+      <h1>EMBER<span>KEEP</span></h1>
       <p class="poster__lede">
         Your island is coming apart. Edge blocks crack <b>orange</b>, hold for a breath, then drop.
         Mine the three <b>embers</b> on the middle isle, bridge across the gap, and light the
@@ -96,7 +96,7 @@
         <div><span>Look</span><em><kbd>Mouse</kbd></em></div>
         <div><span>Jump twice</span><em><kbd>Space</kbd><kbd>Space</kbd></em></div>
         <div><span>Mine · place</span><em><kbd>LMB</kbd><kbd>RMB</kbd></em></div>
-        <div><span>Build slot</span><em><kbd>1</kbd>–<kbd>7</kbd></em></div>
+        <div><span>Build slot</span><em><kbd>1</kbd>–<kbd>9</kbd></em></div>
         <div><span>Light beacon</span><em><kbd>E</kbd></em></div>
         <div><span>Pause · mute</span><em><kbd>Esc</kbd><kbd>M</kbd></em></div>
       </div>
@@ -138,7 +138,7 @@
     </div>
   </section>
 
-  <noscript><p class="noscript">SKYFALL KEEP needs JavaScript and WebGL to run.</p></noscript>
+  <noscript><p class="noscript">EMBERKEEP needs JavaScript and WebGL to run.</p></noscript>
   <script type="module" src="./src/main.js"></script>
 </body>
 </html>

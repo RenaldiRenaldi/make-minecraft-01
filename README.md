@@ -1,4 +1,4 @@
-# SKYFALL KEEP
+# EMBERKEEP
 
 [![make.fun bounty](https://make.fun/badge/make-minecraft-01.svg)](https://make.fun/bounty/make-minecraft-01)
 [![bounty rank](https://make.fun/badge/make-minecraft-01/RenaldiRenaldi/make-minecraft-01/rank.svg)](https://make.fun/bounty/make-minecraft-01)
@@ -8,7 +8,7 @@ A first-person voxel survival build for the **Make Minecraft (with a twist!)** b
 [make.fun](https://make.fun/bounty/make-minecraft-01): one keep floating over nothing, three embers,
 one golden beacon, and an island that keeps falling to pieces under your feet.
 
-![The burning miner at the gold face](screenshots/1-mine.jpg)
+![EMBERKEEP over the falling keep](screenshots/1-title.jpg)
 
 ## The twist: your island is the health bar
 
@@ -40,7 +40,7 @@ and a score, never a hiding place: the keep above keeps falling while you are be
 | Look | Mouse (click the view to capture it) |
 | Jump / double jump | `Space`, then `Space` again in the air |
 | Mine / place | Left click / right click |
-| Pick a build slot | `1`–`7`, or the mouse wheel |
+| Pick a build slot | `1`–`9`, or the mouse wheel |
 | Light the beacon / pause | `E` / `Esc` |
 | Mute / restart after a run | `M` / `R` |
 
@@ -53,7 +53,7 @@ mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 ```
 
 `?seed=7` is the keep in the screenshots. Any other word (`?seed=glasskeep`, say) is hashed into a
-stable keep of its own, so a good run can be shared as a link. `?shot=mine|build|start|end` poses
+stable keep of its own, so a good run can be shared as a link. `?shot=title|mine|start|end` poses
 the four screenshots from live game state, in the order `shots.json` captures them.
 
 Node 22.18 or newer is enough. No dependencies, no build step, no network requests: the game is
@@ -70,11 +70,11 @@ plain ES modules plus hand-written WebGL under `game/`, with the interface in DO
 
 ## Screens
 
-| The gold face, underground | Bridging to the beacon |
+| The title screen | The burning miner at the gold face |
 | --- | --- |
-| ![mining](screenshots/1-mine.jpg) | ![bridge](screenshots/2-build.jpg) |
-| **First look at the keep** | **The beacon lit** |
-| ![start](screenshots/3-start.jpg) | ![win](screenshots/4-end.jpg) |
+| ![title](screenshots/1-title.jpg) | ![mine](screenshots/2-mine.jpg) |
+| **First look at the keep** | **The keep fell** |
+| ![start](screenshots/3-start.jpg) | ![lose](screenshots/4-end.jpg) |
 
 ## Design notes
 

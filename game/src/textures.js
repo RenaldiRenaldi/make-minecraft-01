@@ -450,6 +450,27 @@ function paintTunic(g, x0, y0, rand) {
   g.fillRect(x0, y0 + 24, TILE_PX, TILE_PX - 24);
 }
 
+function paintZombieSkin(g, x0, y0, rand) {
+  fill(g, x0, y0, '#5a6b3a');
+  scatter(g, x0, y0, rand, ['#4e6032', '#6a7d46', '#435529', '#7a8f56'], 80, 2);
+  for (let i = 0; i < 4; i += 1) {
+    g.fillStyle = 'rgba(30, 40, 16, 0.35)';
+    g.fillRect(x0 + Math.floor(rand() * 28), y0 + Math.floor(rand() * 28), 3, 2);
+  }
+}
+
+function paintZombieShirt(g, x0, y0, rand) {
+  fill(g, x0, y0, '#3f7a7a');
+  scatter(g, x0, y0, rand, ['#356a6a', '#4a8a8a', '#2f5e5e'], 70, 3);
+  g.fillStyle = 'rgba(16, 30, 32, 0.3)';
+  for (let i = 0; i < 6; i += 1) g.fillRect(x0 + Math.floor(rand() * 28), y0 + Math.floor(rand() * 28), 4, 1);
+}
+
+function paintZombiePants(g, x0, y0, rand) {
+  fill(g, x0, y0, '#2a3a5a');
+  scatter(g, x0, y0, rand, ['#22304d', '#34466a', '#1c2640'], 70, 2);
+}
+
 function paintWindow(g, x0, y0) {
   fill(g, x0, y0, '#8a5a2b');
   g.fillStyle = '#e6ad63';
@@ -531,6 +552,9 @@ export function createAtlas() {
     [TILE.SKIN, paintSkin],
     [TILE.TUNIC, paintTunic],
     [TILE.FACE, paintFace],
+    [TILE.ZOMBIE_SKIN, paintZombieSkin],
+    [TILE.ZOMBIE_SHIRT, paintZombieShirt],
+    [TILE.ZOMBIE_PANTS, paintZombiePants],
   ];
 
   for (const [index, paint] of painters) {

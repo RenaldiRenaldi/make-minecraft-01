@@ -3,7 +3,7 @@
 // the underground gold face, `build` the plank span toward the beacon, `start` the first look at the
 // keep, and `end` the lit-beacon win card.
 
-import { ID, ISLES } from './config.js';
+import { HOTBAR, ID, ISLES } from './config.js';
 import { keyOf } from './world.js';
 
 /** Turn the player's head so its eye looks at a world point. */
@@ -54,9 +54,11 @@ const SHOTS = {
     const seam = { x: 34, y: 20, z: 30 };
     // Close to the fire but still within reach of the seam: the burning man frames the shot, and the
     // gold he was working has to stay past him rather than under his feet.
-    const px = 29.6;
-    const pz = 30.5;
+    const px = 28.2;
+    const pz = 30.6;
     game.teleport(px, pz, 0, 0, game.world.mine.floor);
+    // A zombie stands between the player and the burning miner: the thing being faced.
+    game.setZombie(30.3, 30.1, Math.atan2(px - 30.3, -(pz - 30.1)));
     // The island overhead is still crumbling, and the HUD keeps telling that story down here.
     game.shock(72, 6, [{ x: px, z: pz, r: 3 }]);
     game.embers = 2;
@@ -74,7 +76,11 @@ const SHOTS = {
     game.mining = { key: keyOf(seam.x, seam.y, seam.z), progress: 0.84, stage: 3, id: ID.GOLD, cooldown: 0 };
     game.spawnDebris(seam.x, seam.y + 0.5, seam.z, ID.GOLD, 10, false);
     game.shotToast = '+1 Gold Ore';
-    // Freeze the held pickaxe mid-strike, so the shot reads as a swing and not a pose.
+    // The hand now carries a sword, swung toward the zombie rather than the pickaxe.
+    game.hud.setHeldWeapon('sword');
+    game.hud.paintCache(HOTBAR[game.slot]);
+    game.hud.drawHeld(HOTBAR[game.slot], 'idle');
+    // Freeze the held sword mid-swing, so the shot reads as a strike and not a pose.
     game.hud.el.held.classList.add('swing');
     game.syncHud();
   },

@@ -195,6 +195,8 @@ export class Hud {
     this.swingTimer = 0;
     /** Staged captures raise this so a fading toast never lands in a screenshot. */
     this.silent = false;
+    /** Which tool the hand draws: 'pickaxe' by default, 'sword' in the mine shot. */
+    this.heldWeapon = 'pickaxe';
     /** The selected block is painted into this small canvas once per slot change. */
     this.cache = document.createElement('canvas');
     this.cache.width = 240;
@@ -281,57 +283,100 @@ export class Hud {
     band(-u(0.04), u(0.064), u(0.4), u(0.036), 'rgba(84,48,28,0.26)');
     ctx.restore();
 
-    // From the shaft up, draw in the pickaxe's own tilted frame.
-    ctx.save();
-    ctx.translate(u(0.06), u(0.06));
-    ctx.rotate(-0.2);
+    if (this.heldWeapon === 'sword') {
+      // Sword: a long cyan blade diagonal across the frame, hilt in the fist.
+      ctx.save();
+      ctx.translate(u(0.74), u(0.78));
+      ctx.rotate(-0.95);
 
-    // Shaft: warm wood, lit along its left edge and shadowed along its right.
-    slab(u(0.44), u(0.2), u(0.125), u(0.76), u(0.032), '#6b4a2b');
-    band(u(0.44), u(0.2), u(0.036), u(0.76), 'rgba(255,236,205,0.18)');
-    band(u(0.532), u(0.2), u(0.033), u(0.76), 'rgba(30,16,8,0.26)');
+      // Blade.
+      slab(-u(0.06), -u(0.78), u(0.13), u(0.92), u(0.025), '#5fd3e2');
+      band(-u(0.06), -u(0.78), u(0.03), u(0.92), 'rgba(12,60,66,0.38)');
+      band(u(0.04), -u(0.78), u(0.03), u(0.92), 'rgba(255,255,255,0.28)');
 
-    // Head: a slate crescent, a bright bevel above and a dark stroke below.
-    ctx.fillStyle = '#3f5666';
-    ctx.beginPath();
-    ctx.moveTo(u(0.2), u(0.2));
-    ctx.quadraticCurveTo(u(0.52), 0, u(0.9), u(0.15));
-    ctx.lineTo(u(0.83), u(0.35));
-    ctx.quadraticCurveTo(u(0.52), u(0.17), u(0.27), u(0.37));
-    ctx.closePath();
-    ctx.fill();
+      // Tip.
+      ctx.fillStyle = '#5fd3e2';
+      ctx.beginPath();
+      ctx.moveTo(-u(0.06), -u(0.78));
+      ctx.lineTo(u(0.07), -u(0.78));
+      ctx.lineTo(u(0.005), -u(0.9));
+      ctx.closePath();
+      ctx.fill();
 
-    ctx.fillStyle = 'rgba(190,220,235,0.35)';
-    ctx.beginPath();
-    ctx.moveTo(u(0.225), u(0.21));
-    ctx.quadraticCurveTo(u(0.52), u(0.035), u(0.865), u(0.16));
-    ctx.lineTo(u(0.83), u(0.205));
-    ctx.quadraticCurveTo(u(0.52), u(0.1), u(0.255), u(0.26));
-    ctx.closePath();
-    ctx.fill();
+      // Guard.
+      slab(-u(0.2), u(0.06), u(0.4), u(0.07), u(0.02), '#2f8a7b');
+      // Hilt.
+      slab(-u(0.055), u(0.13), u(0.11), u(0.26), u(0.02), '#6b4a2b');
+      band(-u(0.055), u(0.13), u(0.03), u(0.26), 'rgba(255,236,205,0.18)');
+      // Pommel.
+      slab(-u(0.075), u(0.39), u(0.15), u(0.09), u(0.025), '#2f8a7b');
 
-    ctx.strokeStyle = 'rgba(8,18,26,0.45)';
-    ctx.lineWidth = u(0.014);
-    ctx.beginPath();
-    ctx.moveTo(u(0.27), u(0.37));
-    ctx.quadraticCurveTo(u(0.52), u(0.17), u(0.83), u(0.35));
-    ctx.stroke();
+      // Fist wrapping the hilt.
+      slab(-u(0.09), u(0.16), u(0.18), u(0.2), u(0.03), '#c08a63');
+      slab(-u(0.09), u(0.16), u(0.18), u(0.05), u(0.026), 'rgba(255,226,196,0.2)');
+      for (let finger = 0; finger < 4; finger += 1) {
+        const y = u(0.18 + finger * 0.048);
+        slab(-u(0.16), y, u(0.12), u(0.04), u(0.015), finger % 2 === 0 ? '#c48f68' : '#bd8760');
+      }
+      ctx.restore();
+    } else {
+      // From the shaft up, draw in the pickaxe's own tilted frame.
+      ctx.save();
+      ctx.translate(u(0.06), u(0.06));
+      ctx.rotate(-0.2);
 
-    // Fist: palm behind the shaft, four fingers wrapping it, thumb laid on top.
-    slab(u(0.455), u(0.685), u(0.22), u(0.235), u(0.03), '#c08a63');
-    slab(u(0.455), u(0.685), u(0.22), u(0.058), u(0.026), 'rgba(255,226,196,0.2)');
-    band(u(0.643), u(0.695), u(0.032), u(0.21), 'rgba(84,48,28,0.24)');
+      // Shaft: warm wood, lit along its left edge and shadowed along its right.
+      slab(u(0.44), u(0.2), u(0.125), u(0.76), u(0.032), '#6b4a2b');
+      band(u(0.44), u(0.2), u(0.036), u(0.76), 'rgba(255,236,205,0.18)');
+      band(u(0.532), u(0.2), u(0.033), u(0.76), 'rgba(30,16,8,0.26)');
 
-    for (let finger = 0; finger < 4; finger += 1) {
-      const y = u(0.69 + finger * 0.052);
-      slab(u(0.39), y, u(0.13), u(0.045), u(0.015), finger % 2 === 0 ? '#c48f68' : '#bd8760');
-      band(u(0.39), y, u(0.13), u(0.008), 'rgba(255,226,196,0.2)');
-      band(u(0.39), y + u(0.037), u(0.13), u(0.008), 'rgba(84,48,28,0.3)');
+      // Head: a slate crescent, a bright bevel above and a dark stroke below.
+      ctx.fillStyle = '#3f5666';
+      ctx.beginPath();
+      ctx.moveTo(u(0.2), u(0.2));
+      ctx.quadraticCurveTo(u(0.52), 0, u(0.9), u(0.15));
+      ctx.lineTo(u(0.83), u(0.35));
+      ctx.quadraticCurveTo(u(0.52), u(0.17), u(0.27), u(0.37));
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = 'rgba(190,220,235,0.35)';
+      ctx.beginPath();
+      ctx.moveTo(u(0.225), u(0.21));
+      ctx.quadraticCurveTo(u(0.52), u(0.035), u(0.865), u(0.16));
+      ctx.lineTo(u(0.83), u(0.205));
+      ctx.quadraticCurveTo(u(0.52), u(0.1), u(0.255), u(0.26));
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = 'rgba(8,18,26,0.45)';
+      ctx.lineWidth = u(0.014);
+      ctx.beginPath();
+      ctx.moveTo(u(0.27), u(0.37));
+      ctx.quadraticCurveTo(u(0.52), u(0.17), u(0.83), u(0.35));
+      ctx.stroke();
+
+      // Fist: palm behind the shaft, four fingers wrapping it, thumb laid on top.
+      slab(u(0.455), u(0.685), u(0.22), u(0.235), u(0.03), '#c08a63');
+      slab(u(0.455), u(0.685), u(0.22), u(0.058), u(0.026), 'rgba(255,226,196,0.2)');
+      band(u(0.643), u(0.695), u(0.032), u(0.21), 'rgba(84,48,28,0.24)');
+
+      for (let finger = 0; finger < 4; finger += 1) {
+        const y = u(0.69 + finger * 0.052);
+        slab(u(0.39), y, u(0.13), u(0.045), u(0.015), finger % 2 === 0 ? '#c48f68' : '#bd8760');
+        band(u(0.39), y, u(0.13), u(0.008), 'rgba(255,226,196,0.2)');
+        band(u(0.39), y + u(0.037), u(0.13), u(0.008), 'rgba(84,48,28,0.3)');
+      }
+
+      slab(u(0.375), u(0.628), u(0.16), u(0.062), u(0.022), '#cb9871');
+      band(u(0.375), u(0.681), u(0.16), u(0.009), 'rgba(84,48,28,0.3)');
+      ctx.restore();
     }
+  }
 
-    slab(u(0.375), u(0.628), u(0.16), u(0.062), u(0.022), '#cb9871');
-    band(u(0.375), u(0.681), u(0.16), u(0.009), 'rgba(84,48,28,0.3)');
-    ctx.restore();
+  /** Switch the tool the hand draws, repainting the held canvas with the current slot. */
+  setHeldWeapon(weapon) {
+    this.heldWeapon = weapon === 'sword' ? 'sword' : 'pickaxe';
   }
 
   /** Kick the held item. The class is cleared first so two quick taps animate twice. */

@@ -21,6 +21,7 @@ import { Player } from './player.js';
 import { Crumble } from './crumble.js';
 import { Pig } from './pig.js';
 import { Miner } from './miner.js';
+import { Zombie } from './zombie.js';
 import { atmosphere, caveAtmosphere } from './atmosphere.js';
 
 /** The longest slice of time one frame may advance: a tab that slept gets one step, not ten. */
@@ -110,6 +111,7 @@ export class Game {
     this.pig = new Pig(this.world, this.seed);
     // The mine's last shift, still burning at the seam. Scenery: nothing collides with him.
     this.miner = new Miner(this.world);
+    this.zombie = new Zombie(this.world);
     this.renderer.rebuildAll(this.world);
 
     this.counts = STARTING_COUNTS.slice();
@@ -320,6 +322,7 @@ export class Game {
     this.updateParticles(step);
     this.pig.update(step, this.player.pos);
     this.miner.update(step);
+    this.zombie.update(step);
     this.underground = this.world.undergroundAt(this.player.eye());
     this.shake = Math.max(0, this.shake - step * 2.4);
     this.updateCrumble(step);
@@ -823,6 +826,7 @@ export class Game {
         lights.push({ x: torch.x, y: torch.y + 0.2, z: torch.z, range: 7.4, color: [1.0, 0.78, 0.5] });
       }
       cubes.push(...this.miner.cubes());
+      cubes.push(...this.zombie.cubes());
       lights.push(this.miner.light());
     }
 
@@ -937,6 +941,15 @@ export class Game {
   debugBlock(x, y, z, id) {
     this.world.set(x, y, z, id);
     this.world.placedSites.set(keyOf(x, y, z), this.crumble.clock);
+  }
+
+  /** Place the zombie for a staged shot: same live entity, just standing where the frame needs it. */
+  setZombie(x, z, yaw) {
+    this.zombie.x = x;
+    this.zombie.z = z;
+    this.zombie.y = this.world.mine.floor;
+    this.zombie.yaw = yaw;
+    this.zombie.phase = 0.7;
   }
 
   /** Place the pig for a staged shot: same live entity, just standing where the frame needs it. */

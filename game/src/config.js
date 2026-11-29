@@ -90,6 +90,9 @@ export const TILE = {
   SKIN: 24,
   TUNIC: 25,
   FACE: 26,
+  ZOMBIE_SKIN: 27,
+  ZOMBIE_SHIRT: 28,
+  ZOMBIE_PANTS: 29,
 };
 
 /** The ids the grid stores. Anything from PIG down is a prop and never enters the world array. */
@@ -118,6 +121,9 @@ export const ID = {
   SKIN: 21,
   TUNIC: 22,
   FACE: 23,
+  ZOMBIE_SKIN: 24,
+  ZOMBIE_SHIRT: 25,
+  ZOMBIE_PANTS: 26,
 };
 
 /**
@@ -230,6 +236,18 @@ export const BLOCKS = {
   },
   [ID.FACE]: {
     name: 'Sooted Face', top: TILE.FACE, side: TILE.FACE, bottom: TILE.FACE,
+    solid: false, glow: 0, drop: 0,
+  },
+  [ID.ZOMBIE_SKIN]: {
+    name: 'Zombie Skin', top: TILE.ZOMBIE_SKIN, side: TILE.ZOMBIE_SKIN, bottom: TILE.ZOMBIE_SKIN,
+    solid: false, glow: 0, drop: 0,
+  },
+  [ID.ZOMBIE_SHIRT]: {
+    name: 'Zombie Shirt', top: TILE.ZOMBIE_SHIRT, side: TILE.ZOMBIE_SHIRT, bottom: TILE.ZOMBIE_SHIRT,
+    solid: false, glow: 0, drop: 0,
+  },
+  [ID.ZOMBIE_PANTS]: {
+    name: 'Zombie Pants', top: TILE.ZOMBIE_PANTS, side: TILE.ZOMBIE_PANTS, bottom: TILE.ZOMBIE_PANTS,
     solid: false, glow: 0, drop: 0,
   },
   // The pig is never in the grid either; these kinds only let one cube renderer draw its blocky

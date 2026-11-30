@@ -414,6 +414,40 @@ const SHOTS = {
     game.crumble.warnings.clear();
     game.tryBeacon();
 
+    // A chain of real turf-and-rock islands, composed into the open sky around the card and
+    // beacon. Camera-space depths vary independently of radius and elevation: the outer isles
+    // recede into the renderer's ordinary dawn fog, while the nearer rims retain their voxels.
+    const eye = game.player.eye();
+    const dir = game.player.lookDir();
+    const right = unit(cross(dir, [0, 1, 0]));
+    const up = cross(right, dir);
+    const half = Math.tan(1.32 / 2);
+    const aspect = (window.innerWidth || 1280) / Math.max(1, window.innerHeight || 720);
+    const archipelago = [
+      [-0.73, 0.70, 30, 3.5],
+      [-0.34, 0.76, 39, 3.4],
+      [-0.12, 0.36, 60, 2.2],
+      [0.04, 0.35, 53, 5.8],
+      [0.24, 0.71, 40, 3.2],
+      [0.86, 0.12, 35, 4.8],
+    ];
+    for (const [sx, sy, depth, r] of archipelago) {
+      const centre = eye.map((v, axis) => v + depth * (dir[axis]
+        + right[axis] * half * aspect * sx + up[axis] * half * sy));
+      const isle = { x: Math.round(centre[0]), z: Math.round(centre[2]),
+        top: Math.round(centre[1]), r, kind: 'vista' };
+      game.world.carveIsle(isle);
+      // carveIsle is also used at world generation, where raw writes need no dirty tracking.
+      // Here it runs after upload, so mark every chunk intersecting the new island for remeshing.
+      for (let x = isle.x - Math.ceil(r) - 3; x <= isle.x + r + 3; x += 1) {
+        for (let z = isle.z - Math.ceil(r) - 3; z <= isle.z + r + 3; z += 1) {
+          for (let y = isle.top - 18; y <= isle.top; y += 1) {
+            if (game.world.inside(x, y, z)) game.world.markDirty(x, y, z);
+          }
+        }
+      }
+    }
+
     // Another dawn, earned by the win. The existing moon, nebula and meteors are still rendered
     // by the live sky shader, through a honey/rose gradient instead of the title's violet dusk.
     game.shotSky = {

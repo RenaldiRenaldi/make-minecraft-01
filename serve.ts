@@ -3,8 +3,8 @@
 //   node serve.ts            → http://localhost:8080
 //   node serve.ts --port 9000
 //
-// It answers GET and HEAD, knows the handful of MIME types a browser build needs, and refuses to
-// hand out anything outside game/. There is no hot reload, no directory listing and no cleverness.
+// It answers GET and HEAD, knows the few MIME types a browser build actually needs, and will never
+// hand out anything outside game/. No hot reload, no directory listing, no cleverness.
 import { createReadStream, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname, join, normalize, resolve, sep } from 'node:path';

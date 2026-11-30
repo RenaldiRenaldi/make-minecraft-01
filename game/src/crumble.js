@@ -1,14 +1,14 @@
-// The clock that eats the island.
+// The clock that eats the island away.
 //
 // Home and middle wear a top layer of turf, and any cell in it can be picked. A picked cell cracks
-// orange and holds that crack for CRUMBLE.warning seconds — a breath in which to step back, jump
-// away or drop a block on it — then tears free and falls. Cells behind it in the queue shimmer
-// faintly, so each fall is telegraphed rather than sudden.
+// orange and holds that crack for CRUMBLE.warning seconds — a breath in which to step back, jump away
+// or drop a block on it — then tears free and falls. The cells behind it in the queue shimmer faintly,
+// so each fall is telegraphed rather than sudden.
 //
 // The draw is deliberately lopsided: near the player, within the direction they face, and a stride
-// from the previous wound. The island thus erodes along one edge the player can read instead of
-// dropping blocks behind the camera. The answer is the placed block: a repair is
-// safe for CRUMBLE.repairGrace seconds, and setting one on a marked cell clears the mark.
+// from the previous wound. The island then erodes along one edge the player can read instead of
+// dropping blocks behind the camera. The answer is the placed block: a repair is safe for
+// CRUMBLE.repairGrace seconds, and setting one on a marked cell clears the mark.
 
 import { CRUMBLE, ID, ISLES } from './config.js';
 import { makeRng } from './random.js';
@@ -41,9 +41,9 @@ export class Crumble {
     this.gap = CRUMBLE.baseGap;
     /** Live marks by cell key: {x, y, z, age, progress, id}. */
     this.warnings = new Map();
-    /** The preview ring, the cells most likely to be marked next. */
+    /** The preview ring: the cells most likely to be marked next. */
     this.front = [];
-    /** Tumbling blocks and the chips a bite throws. */
+    /** Tumbling blocks, and the chips a bite throws. */
     this.blocks = [];
     this.chips = [];
     this.collapsed = 0;
@@ -65,8 +65,8 @@ export class Crumble {
   }
 
   /**
-   * May this cell be marked? It has to stand with open sky, sit on the rim, carry no live mark and
-   * no fresh repair, and stay out from below the player.
+   * May this cell be marked? It has to stand with open sky, sit on the rim, carry no live mark and no
+   * fresh repair, and stay out from underfoot.
    */
   canMark(cell, at) {
     const { x, y, z } = cell;
@@ -108,8 +108,8 @@ export class Crumble {
   }
 
   /**
-   * Rebuild the preview ring: the rim cells about seven or eight blocks out, so the shimmer reads
-   * as the near edge rather than as something behind the player.
+   * Rebuild the preview ring: the rim cells about seven or eight blocks out, so the shimmer reads as
+   * the near edge rather than as something behind the player.
    */
   rebuildFront(at) {
     const picks = this.poolOf(at);
@@ -132,7 +132,7 @@ export class Crumble {
   }
 
   /**
-   * The block gives way. The marked cell always goes; most of the time the soil below it goes too,
+   * The block gives way. The marked cell always goes; most of the time the soil underneath goes too,
    * which is what turns a pinhole into a bitten edge. No more than three extra bites in two seconds
    * keeps a burst reading as one collapse instead of a landslide.
    */
@@ -328,8 +328,8 @@ export class Crumble {
   }
 
   /**
-   * What the renderer paints on the blocks: a growing glowing crack on each mark, plus a soft pulse
-   * on the preview ring. progress is the crack stage in the renderer's 0..1 range.
+   * What the renderer paints on the blocks: a growing glowing crack on each mark, plus a soft pulse on
+   * the preview ring. progress is the crack stage in the renderer's 0..1 range.
    */
   overlays() {
     const list = [];

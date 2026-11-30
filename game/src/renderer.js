@@ -6,10 +6,10 @@
 // beam are all painted in code by textures.js and this file.
 //
 // Two things matter when reading the draw path:
-//   * a chunk is a single static vertex buffer, rebuilt only when the world marks it dirty, so a
-//     collapse costs the few chunks the bite touched and nothing else;
-//   * every uniform location and attribute slot is resolved once in the constructor. Those calls
-//     are synchronous round-trips into the driver, and querying them per frame was the single most
+//   * a chunk is one static vertex buffer, rebuilt only when the world marks it dirty, so a collapse
+//     costs nothing beyond the few chunks the bite touched;
+//   * every uniform location and attribute slot is resolved once in the constructor. Those calls are
+//     synchronous round-trips into the driver, and asking for them each frame was by far the most
 //     expensive thing this renderer did.
 
 import { BLOCKS, CHUNK, TILE } from './config.js';
@@ -552,7 +552,7 @@ export class Renderer {
     return this.makeBuffer(this.gl.ARRAY_BUFFER, new Float32Array(verts));
   }
 
-  /** Match the drawing buffer to the window, with a capped device pixel ratio for slow GPUs. */
+  /** Fit the drawing buffer to the window, capping the device pixel ratio for slow GPUs. */
   resize(width, height) {
     const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
     const w = Math.max(1, Math.round(width * dpr));
@@ -602,8 +602,8 @@ export class Renderer {
     if (!mesh) return;
 
     const uploaded = this.uploadMesh(mesh);
-    // The chunk's centre and radius are kept with its buffer: culling a chunk behind the camera
-    // needs them every frame, and recomputing them from the key would be busywork.
+    // Centre and radius ride along with the buffer: culling a chunk behind the camera wants them
+    // every frame, and deriving them from the key again would be busywork.
     uploaded.cx = cx * CHUNK + CHUNK / 2;
     uploaded.cy = cy * CHUNK + CHUNK / 2;
     uploaded.cz = cz * CHUNK + CHUNK / 2;
@@ -618,9 +618,9 @@ export class Renderer {
   }
 
   /**
-   * Is this chunk even worth drawing? A chunk whose whole bounding sphere sits behind the camera
-   * plane cannot contribute a visible pixel, so the test is exact: no popping, and roughly half
-   * the buffers are skipped on every frame.
+   * Is this chunk worth drawing at all? One whose whole bounding sphere sits behind the camera
+   * plane cannot contribute a single visible pixel, so the test is exact: no popping, and about
+   * half the buffers get skipped on every frame.
    */
   chunkFacesCamera(chunk) {
     const dx = chunk.cx - this.cam[0];

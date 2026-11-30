@@ -1,5 +1,5 @@
-// Focused live-input check for gold upgrades. The test grants ore by breaking real generated ore
-// cells through Game.breakBlock(), then buys with keyboard events and checks each resulting effect.
+// A focused live-input check for the gold upgrades. Ore is granted by breaking real generated ore
+// cells through Game.breakBlock(); purchases go in as keyboard events, and every effect is checked.
 // Run node serve.ts first, then: node tools/upgrade-playtest.mjs
 
 import { spawn } from 'node:child_process';
@@ -124,7 +124,7 @@ try {
   await sleep(250);
   record('boot: live run started', await run("window.__game.mode === 'play'"));
 
-  // Mine the guaranteed gold face with the ordinary pickaxe input path.
+  // Mine the guaranteed gold face through the ordinary pickaxe input path.
   const goldTarget = await run(`(() => {
     const g = window.__game;
     g.player.pos = [34.5, 19, 30.5]; g.player.vel = [0, 0, 0]; g.player.grounded = true;
@@ -143,7 +143,7 @@ try {
   record('gold: mined seam pays spendable ore', Boolean(goldTarget && goldTarget.id === GOLD)
     && goldMine.gold === goldBefore + 1 && goldMine.empty, JSON.stringify({ target: goldTarget, result: goldMine }));
 
-  // Reinforce: damage 40 turf cells, collect six generated ore blocks and buy with the actual Z key.
+  // Reinforce: damage 40 turf cells, gather six generated ore blocks, then buy with the real Z key.
   await run(`(() => { const g = window.__game; let removed = 0;
     for (const cell of g.world.crustCells) {
       if (removed >= 40) break;
@@ -170,7 +170,7 @@ try {
     && reinforce.gold === 0 && reinforce.bought && reinforce.integrity > integrityBefore + 14,
     JSON.stringify({ ore: reinforceOre, before: integrityBefore, after: reinforce }));
 
-  // Swift Pick: use a fresh run, a real generated-ore budget and the X hotkey, then mine a real wall block.
+  // Swift Pick: a fresh run, a real generated-ore budget and the X hotkey, then mine an actual wall block.
   await startFreshRun();
   const swiftOre = await collectOre(12);
   const swiftTarget = await run(`(() => { const g = window.__game;
@@ -191,7 +191,7 @@ try {
     && swift.gold === 1 && swift.bought && swiftActive >= 19 && swift.active > 19 && swift.mined,
     JSON.stringify({ ore: swiftOre, target: swiftTarget, after: swift }));
 
-  // Steady Ground: an edge at 2.3/2.4 seconds should stay solid past its old fall time after C.
+  // Steady Ground: an edge at 2.3/2.4 seconds must stay solid beyond its old fall time once C is pressed.
   await startFreshRun();
   const steadySetup = await run(`(() => { const g = window.__game;
     const cell = g.world.crustCells.find((candidate) => g.world.get(candidate.x, candidate.y, candidate.z) !== 0);

@@ -1,4 +1,4 @@
-// The miner's body: a box 0.6 wide and 1.74 tall, with two jumps. Movement accelerates toward a
+// The miner's body: a box 0.6 wide and 1.74 tall with two jumps. Movement accelerates toward a
 // wished velocity, collision is sampled per axis in short slices, and a 0.56 step-up lets a plank set
 // level with the turf be walked onto rather than stopping the body dead. The camera rides at eye
 // height with a light walk bob.
@@ -57,7 +57,7 @@ export class Player {
     return false;
   }
 
-  /** One block of lip must never stop a walk: lift the body 0.56 and continue. */
+  /** One block of lip must never stop a walk: lift the body 0.56 and carry on. */
   stepUp(dx, dz) {
     const [x, y, z] = this.pos;
     if (!this.grounded) return false;
@@ -132,7 +132,7 @@ export class Player {
     this.moveAxis(2, this.vel[2] * dt);
 
     // A ledge can leave the body a hair above the ground. Probe just below it, but only while
-    // falling, or a jump would re-ground instantly and hand both jumps back.
+    // falling, or a jump would re-ground instantly and hand both jumps straight back.
     if (!this.grounded && this.vel[1] < -0.05) {
       if (this.collides(this.pos[0], this.pos[1] - 0.06, this.pos[2])) {
         this.grounded = true;
@@ -147,7 +147,7 @@ export class Player {
       this.coyote = Math.max(0, this.coyote - dt);
     }
 
-    // A jump pressed a hair before touchdown is remembered, so ledge jumps feel fair rather than
+    // A jump pressed a hair before touchdown is remembered, so ledge jumps feel fair instead of
     // frame-perfect. The buffer is spent only when a jump can really happen.
     if (controls.jumpQueued) {
       controls.jumpQueued = false;

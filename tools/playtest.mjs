@@ -1,6 +1,6 @@
-  // Live playtest over the DevTools Protocol: real key presses and mouse buttons followed by checks of
-  // the running game state. Covers boot, move, jump, mine, place, pause/resume, collapse, win, lose and
-  // restart. Serve the game first, then run: node tools/playtest.mjs
+  // Live playtest over the DevTools Protocol: genuine key presses and mouse buttons, then assertions
+  // against the running game state. Covers boot, move, jump, mine, place, pause/resume, collapse, win,
+  // lose and restart. Serve the game first, then run: node tools/playtest.mjs
 
   import { spawn } from 'node:child_process';
   import { existsSync, readdirSync } from 'node:fs';
@@ -68,9 +68,9 @@
     return result.value;
   };
 
-  // Software WebGL runs at a handful of frames per second in headless Chromium. Input still arrives
-  // as real key/mouse events, then we step the same game update() the render loop calls, so time-
-  // dependent behaviour (mining, collapse, win) can be asserted without waiting minutes.
+  // Software WebGL manages only a handful of frames per second in headless Chromium. Input still
+  // arrives as real key and mouse events; we then step the very update() the render loop calls, so
+  // time-dependent behaviour (mining, collapse, win) can be asserted without waiting minutes.
   const advance = async (seconds) => run(`(() => { for (let i = 0; i < ${Math.ceil(seconds * 60)}; i += 1) window.__game.update(1 / 60); })()`);
   const tap = async (code, keyName) => {
     await rpc('Input.dispatchKeyEvent', { type: 'keyDown', code, key: keyName });
@@ -106,7 +106,7 @@
   }
   await sleep(700);
 
-  // Clear any record a previous local run left behind, so the persistence check starts clean.
+  // Wipe whatever record an earlier local run left behind, so the persistence check starts clean.
   await run(`localStorage.removeItem('skyfall-keep-best-score'); window.__game.bestScore = null;`);
 
   record('boot: title screen visible', await run("!document.getElementById('screen-title').classList.contains('hidden')"));
@@ -139,9 +139,9 @@
     `moved ${Math.hypot(after[0] - before[0], after[2] - before[2]).toFixed(2)}`);
 
   // The live render loop keeps stepping the game between protocol calls, so by the time a velocity
-  // is read back the second jump has been spent and gravity has taken over. Step the same handler
-  // path (queued action -> handleActions -> player.update) in one call instead, making the assertion
-  // exact: one jump left after the first Space, none after the second, and still rising.
+  // comes back the second jump is already spent and gravity has taken over. Step the same handler
+  // path (queued action -> handleActions -> player.update) in a single call instead, which keeps the
+  // assertion exact: one jump left after the first Space, none after the second, and still rising.
   const jump = await run(`(() => {
     const g = window.__game;
     g.player.spawn();
@@ -158,7 +158,7 @@
     jump.first.jumps === 1 && jump.jumps === 0 && jump.vy > 5, JSON.stringify(jump));
   await advance(0.6);
 
-  // Break the turf straight ahead by holding the left button through a full break.
+  // Hold the left button through a complete break to take out the turf straight ahead.
   const dig = await run(`(() => {
     const g = window.__game;
     g.player.pos = [28.5, 27, 32.5]; g.player.vel = [0,0,0]; g.player.grounded = true;
@@ -176,7 +176,7 @@
   record('mine: targeted block removed', dig.block !== 0 && mineAfter.air, JSON.stringify(dig.hit));
   record('mine: bag gained a block', mineAfter.counts.some((n, i) => n > dig.before[i]));
 
-  // Fill the hole we just made, standing a safe distance away.
+  // Fill the hole that was just made, from a safe distance away.
   // Stand beside the hole rather than on the house's corner post three blocks south: that older spot
   // was inside a wall, so the pickaxe aimed at the block the eye already occupied and no plank could
   // be spent. One block east keeps the hole in clear sight while the player stays on turf.

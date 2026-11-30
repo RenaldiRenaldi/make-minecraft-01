@@ -1,5 +1,5 @@
 // The keep's interface lives here: the cards, the pips, the captions and the two painted canvases.
-// index.html owns the layout; this module fills it in, flips the state classes and runs the title,
+// index.html owns the layout; this module fills it in, toggles the state classes and runs the title,
 // pause and end screens.
 //
 // Frames stay cheap in two ways. Every write passes through a small memo, so a label that has not

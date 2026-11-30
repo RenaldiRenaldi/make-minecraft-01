@@ -1,5 +1,5 @@
-// The keep's lone ambient pig: a blocky body, snout, ears, eyes and four legs, drawn through the same
-// cube path as the falling blocks, so it belongs to the same world. It has no needs and no pathfinding
+// The keep's lone ambient pig: blocky body, snout, ears, eyes and four legs, drawn through the same
+// cube path as the falling blocks so it belongs to the same world. It has no needs and no pathfinding
 // — it walks a few blocks, stops, looks around, walks again, and never leaves the isle.
 
 import { ID, ISLES } from './config.js';
@@ -41,7 +41,7 @@ export class Pig {
     return this.world.isSolid(cellX, this.home.top, cellZ);
   }
 
-  /** Pick somewhere on the isle, outside the house and over solid turf. */
+  /** Pick a spot on the isle, outside the house and over solid turf. */
   pickTarget() {
     for (let tryCount = 0; tryCount < 10; tryCount += 1) {
       const heading = this.rng() * Math.PI * 2;
@@ -61,7 +61,7 @@ export class Pig {
 
   update(dt, playerPos = null) {
     if (this.timer > 0) {
-      // Resting: bleed off the walk speed, sway gently, and choose a new spot when the timer ends.
+      // Resting: let the walk speed bleed away, sway gently, and pick a new spot when the timer ends.
       this.timer -= dt;
       this.speed += (0 - this.speed) * Math.min(1, dt * 8);
       this.phase += dt * 0.8;
@@ -82,7 +82,7 @@ export class Pig {
         this.speed += (WALK_SPEED - this.speed) * Math.min(1, dt * 5);
         const strideX = Math.sin(this.yaw) * this.speed * dt;
         const strideZ = Math.cos(this.yaw) * this.speed * dt;
-        // Look three strides ahead before moving: whether there is turf there decides the step.
+        // Look three strides ahead before stepping: whether there is turf there decides the move.
         if (this.solidGround(this.x + strideX * 3, this.z + strideZ * 3)) {
           this.x += strideX;
           this.z += strideZ;
@@ -130,8 +130,8 @@ export class Pig {
 
     put(ID.PIG, 0, 0, 0.72, 0.8, 0.62, 1.15);
 
-    // Head, snout, ears and eyes turn about the neck as one piece, so the head group is placed by
-    // rotating the forward/side offset rather than moving each part by hand.
+    // Head, snout, ears and eyes turn about the neck as a single piece, so the head group is placed by
+    // rotating the forward/side offset rather than moving every part by hand.
     const neck = this.headTurn || 0;
     const cosNeck = Math.cos(neck);
     const sinNeck = Math.sin(neck);

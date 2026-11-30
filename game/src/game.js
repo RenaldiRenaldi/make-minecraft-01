@@ -153,8 +153,8 @@ export class Game {
   // A run
 
   /**
-   * A fresh keep. Everything a run owns is rebuilt here, which is what makes Restart honest: no
-   * count, no ember, no falling block and no warning survives from the previous attempt.
+   * A fresh keep. Every piece of state a run owns is rebuilt here, which is what makes Restart
+   * honest: no count, no ember, no falling block and no warning carries over from the last attempt.
    */
   resetRun() {
     this.world = new World(this.seed);
@@ -232,9 +232,9 @@ export class Game {
   }
 
   /**
-   * The cloud field is cosmetic and never touches the run: fixed count, fixed layering, drifting
-   * east and wrapping round. It has its own tiny generator so a run's look does not depend on the
-   * order the world happened to draw its own numbers in.
+   * The cloud field is decoration and never touches the run: fixed count, fixed layering, drifting
+   * east and wrapping round. It carries its own tiny generator, so a run's look never depends on
+   * the order in which the world happened to draw its own numbers.
    */
   makeClouds() {
     const clouds = [];
@@ -313,7 +313,7 @@ export class Game {
     this.input.requestLock();
   }
 
-  /** Start the same rules on a new deterministic layout with a fresh, distinct seed. */
+  /** Same rules, new deterministic layout: a fresh seed that cannot repeat the last one. */
   newWorld() {
     const random = new Uint32Array(1);
     if (globalThis.crypto?.getRandomValues) globalThis.crypto.getRandomValues(random);
@@ -391,8 +391,8 @@ export class Game {
     }
 
     if (this.mode === 'title') {
-      // The title is a live establishing shot: the pig wanders behind the poster and the camera
-      // drifts on a short arc, so the world is already running when the player presses Play.
+      // The title is a live establishing shot: the pig wanders behind the poster while the camera
+      // drifts along a short arc, so the world is already moving when the player presses Play.
       if (!this.staging) {
         this.pig.update(step);
         this.updateTitleCamera();
@@ -595,8 +595,8 @@ export class Game {
   }
 
   /**
-   * One step of the collapse clock. The hooks are how the clock gets a voice and a camera shake
-   * without crumble.js ever learning what a speaker or a screen is.
+   * One tick of the collapse clock. The hooks are how that clock gets a voice and a camera shake
+   * without crumble.js ever learning what a speaker or a screen happens to be.
    */
   updateCrumble(step) {
     this.crumble.update(step, this.player.pos, {
@@ -746,8 +746,8 @@ export class Game {
   }
 
   /**
-   * Take one block out of the world. Embers and gold are collectibles with their own handling;
-   * the beacon core refuses; everything else drops the block its definition names.
+   * Take a single block out of the world. Embers and gold are collectibles with handling of their
+   * own; the beacon core refuses; everything else drops whatever block its definition names.
    */
   breakBlock(hit) {
     const key = keyOf(hit.x, hit.y, hit.z);
@@ -888,9 +888,9 @@ export class Game {
   }
 
   /**
-   * Put the selected slot's block against the face the crosshair is on. A placement can fail three
-   * ways — no room, no block, or a block that would land inside the player — and each failure says
-   * so instead of silently doing nothing.
+   * Set the selected slot's block against the face under the crosshair. A placement fails in three
+   * ways — no room, no block, or a block that would land inside the player — and every one of them
+   * says so rather than quietly doing nothing.
    */
   attemptPlace(hit) {
     const id = HOTBAR[this.slot];
@@ -1079,9 +1079,9 @@ export class Game {
   }
 
   /**
-   * One prompt at a time, in the order a new player actually meets the game: move, mine, jump,
-   * place, then the objective. The order matters — the aim is that the very first thing on screen
-   * is the one thing worth doing next, not the arrival of a clock.
+   * One prompt at a time, in the order a new player really meets the game: move, mine, jump, place,
+   * then the objective. The order matters — the first thing on screen should be the one thing worth
+   * doing next, not a clock arriving.
    */
   updatePrompts() {
     let text = null;

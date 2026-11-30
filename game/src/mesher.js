@@ -1,15 +1,14 @@
-// Turns the voxel grid into triangles. A face appears only where it touches air, and each vertex
+// Turns the voxel grid into triangles. A face appears only where it borders air, and every vertex
 // carries a baked shade — the face's directional light times the ambient occlusion of the blocks at
-// that corner — plus a glow flag. A single static buffer therefore gives the keep its soft, blocky
-// shading.
+// that corner — plus a glow flag. One static buffer therefore gives the keep its soft, blocky shading.
 
 import { BLOCKS, CHUNK, ID } from './config.js';
 import { tileUv } from './textures.js';
 
 export const FLOATS_PER_VERTEX = 7;
 
-// The six axis-aligned faces. Corners wind counter-clockwise when seen from outside; uv gives each
-// corner's position across the tile, and axis names the pair of axes the AO samples walk.
+// The six axis-aligned faces. Corners wind counter-clockwise seen from outside; uv gives each corner's
+// position across the tile, and axis names the pair of axes the AO samples walk.
 const FACES = [
   { dir: [1, 0, 0], light: 0.78, axis: 0,
     corners: [[1, 0, 1], [1, 0, 0], [1, 1, 0], [1, 1, 1]],
@@ -34,7 +33,7 @@ const FACES = [
 const AO_BY_LEVEL = [0.44, 0.63, 0.82, 1];
 const VERTEX_ORDER = [0, 1, 2, 0, 2, 3];
 const CORNER_SHADE = [0, 0, 0, 0];
-// A tile's rect never changes during a run, so each is looked up once per build rather than per face.
+// A tile's rect never changes during a run, so each is looked up once per build, not once per face.
 const TILE_UVS = new Map();
 
 function uvRect(tile) {
@@ -60,8 +59,8 @@ function isSolid(world, x, y, z) {
 }
 
 /**
- * Ambient occlusion for one corner of one face: the two blocks beside the corner and the one
- * diagonally between them, all sampled on the air side. A corner pinched by two neighbours is
+ * Ambient occlusion for one corner of one face: the two blocks beside the corner, plus the one
+ * diagonally between them, all sampled on the air side. A corner pinched by both neighbours is
  * darkest; a fully open corner keeps the face's own light.
  */
 function cornerShade(world, x, y, z, face, corner) {
@@ -145,8 +144,8 @@ export function buildChunk(world, cx, cy, cz) {
 
 /**
  * A unit cube built from a block definition, so a prop can wear its own tile on top, side and bottom
- * — the same rule the world mesh follows. Torches, the miner's body and the gold debris all come
- * through here; the crack overlay uses the single-tile buildCube instead.
+ * — the rule the world mesh follows too. Torches, the miner's body and the gold debris all come
+ * through here; the crack overlay takes the single-tile buildCube instead.
  */
 export function buildBlockCube(block, glow = block.glow) {
   return cubeFaces(block.top, block.side, block.bottom, glow);

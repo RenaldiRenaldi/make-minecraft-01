@@ -4,9 +4,9 @@
 [![bounty rank](https://make.fun/badge/make-minecraft-01/RenaldiRenaldi/make-minecraft-01/rank.svg)](https://make.fun/bounty/make-minecraft-01)
 [![bounty reward](https://make.fun/badge/make-minecraft-01/RenaldiRenaldi/make-minecraft-01/reward.svg)](https://make.fun/bounty/make-minecraft-01)
 
-A first-person voxel survival game for the **Make Minecraft (with a twist!)** bounty on
-[make.fun](https://make.fun/bounty/make-minecraft-01): one keep adrift above nothing, five embers,
-a single golden beacon, and an island that keeps dropping away beneath your feet.
+A first-person voxel survival game built for the **Make Minecraft (with a twist!)** bounty on
+[make.fun](https://make.fun/bounty/make-minecraft-01): one keep adrift above nothing, five embers to
+gather, a single golden beacon, and an island that keeps falling away under your feet.
 
 ![EMBERKEEP over the falling keep](screenshots/1-title.jpg)
 

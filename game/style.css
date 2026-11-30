@@ -1,6 +1,6 @@
-/* EMBERKEEP — the entire interface in a single stylesheet. Teal turf, amber embers and slate stone:
-   the game's own palette laid into glass panels above the live 3D view. All visuals here are CSS;
-   the only images the build ships are the procedural voxel textures painted onto canvas. */
+/* EMBERKEEP — the whole interface in one stylesheet. Teal turf, amber embers and slate stone: the
+   game's own palette poured into glass panels above the live 3D view. Every visual here is CSS; the
+   build ships no images except the procedural voxel textures painted onto canvas. */
 
 :root {
     --amber: #ffb45c;
@@ -33,7 +33,7 @@ html, body {
     user-select: none;
 }
 
-/* The WebGL view fills the window and keeps a crosshair cursor while the pointer is free. */
+/* The WebGL view fills the window, and holds a crosshair cursor while the pointer is still free. */
 #scene {
     background: #0a1822;
     cursor: crosshair;
@@ -45,7 +45,7 @@ html, body {
     width: 100%;
 }
 
-/* The alarm vignette and the single red hit flash sit over the canvas, under the HUD. */
+/* The alarm vignette and the one red hit flash sit over the canvas but beneath the HUD. */
 #danger {
     background:
       radial-gradient(130% 100% at 50% 52%, rgba(255, 40, 24, 0) 42%, rgba(214, 30, 20, 0.5) 100%),
@@ -96,7 +96,7 @@ html, body {
     100% { opacity: 0; }
 }
 
-/* One passive HUD layer: nothing in it takes clicks except the buttons on the screens. */
+/* A single passive HUD layer: nothing within it takes a click except the buttons on the screens. */
 .hud {
     font-size: 16px;
     inset: 0;
@@ -132,7 +132,7 @@ html, body {
     width: 392px;
 }
 
-/* The integrity card. Its top border is the tier light: teal, amber, red. */
+/* The integrity card. Its top border doubles as the tier light: teal, then amber, then red. */
 .integrity {
     border-top: 3px solid var(--teal);
     transition: border-color 0.5s ease;
@@ -176,7 +176,7 @@ html, body {
     color: #ffb0a3;
 }
 
-/* The bar itself, ticked every tenth, with a fill whose palette follows the tier. */
+/* The bar itself: ticked every tenth, its fill recoloured to match whichever tier is current. */
 .integrity__bar {
     background: rgba(0, 0, 0, 0.42);
     border: 1px solid rgba(255, 255, 255, 0.14);
@@ -238,7 +238,7 @@ html, body {
     margin-top: 6px;
 }
 
-/* The crumble countdown: edge count, seconds left, and a track that drains continuously. */
+/* The crumble countdown: how many edges, seconds remaining, and a track draining continuously. */
 .collapse {
     border-top: 1px dashed rgba(255, 236, 205, 0.16);
     margin-top: 10px;
@@ -260,8 +260,8 @@ html, body {
     width: 0;
 }
 
-/* The goal card: blocks between the near edge and the beacon isle, plus the five embers the
-   beacon wants. */
+/* The goal card: blocks from the near edge out to the beacon isle, plus the five embers the
+   beacon is waiting for. */
 .hud__right {
     border-top: 3px solid var(--amber);
     position: absolute;
@@ -492,7 +492,7 @@ html, body {
     text-transform: uppercase;
 }
 
-/* The permanent controls card, and the one-line onboarding prompt above the hotbar. */
+/* The always-on controls card, plus the one-line onboarding prompt sitting above the hotbar. */
 .hint {
     bottom: 20px;
     color: rgba(255, 236, 205, 0.82);
@@ -796,8 +796,8 @@ html, body {
     top: 208px;
 }
 
-/* Full-screen states: the title poster, pause, and the win / lose card. They sit over the live
-   render, so the world keeps showing behind the interface. */
+/* Full-screen states: title poster, pause, and the win / lose card. Each one sits over the live
+   render so the world keeps playing away behind the interface. */
 .screen {
     align-items: center;
     animation: fadeIn 0.4s ease;
@@ -1003,7 +1003,7 @@ html, body {
     text-shadow: 0 10px 40px rgba(0, 0, 0, 0.65);
 }
 
-/* KEEP is cut out of a warm gradient so the mark reads as a lit sign, not as flat type. */
+/* KEEP is cut out of a warm gradient, so the mark reads as a lit sign rather than as flat type. */
 .poster h1 span {
     -webkit-background-clip: text;
     background: linear-gradient(100deg, #ffd9a0, var(--amber) 40%, #ff8f4d 75%, #ffd9a0);
@@ -1013,8 +1013,8 @@ html, body {
     filter: drop-shadow(0 6px 24px rgba(255, 150, 70, 0.25));
 }
 
-/* The one-line twist under the name: short, heavy and readable at thumbnail size, where the
-   lede's paragraph would turn to grey mush. */
+/* The one-line twist under the name: short and heavy, still readable at thumbnail size, where a
+   lede's paragraph would turn into grey mush. */
 .poster__headline {
     color: var(--cream);
     font-size: clamp(22px, 2.85vw, 36px);

@@ -1,13 +1,13 @@
 // Screenshot capture for EMBERKEEP.
 //
-// The game stages its own frames: load game/index.html with ?shot=<name>&seed=<n>, and the staging
-// code in game/src/shots.js poses the live run — real player, real HUD, real crumble warnings — then
-// freezes the clock and sets window.__shotReady. This tool is merely the shutter: it serves nothing,
-// decides no composition, and alters no game state of its own.
+// The game stages its own frames: open game/index.html with ?shot=<name>&seed=<n>, and the staging
+// code in game/src/shots.js poses the live run — real player, real HUD, real crumble warnings — and
+// then freezes the clock and sets window.__shotReady. This tool is only the shutter: it serves
+// nothing, chooses no composition, and touches no game state of its own.
 //
 // It drives a headless Chromium over the DevTools Protocol, asks for one JPEG per entry in
-// shots.json at the exact size the entry gate allows, and refuses to leave a file that breaks the
-// caps behind. Usage:
+// shots.json at exactly the size the entry gate allows, and refuses to leave behind any file that
+// breaks the caps. Usage:
 //
 //   node serve.ts --port 8080 &            # the game must already be served
 //   node tools/capture.mjs                 # all four shots, 1280x720
@@ -26,7 +26,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..');
 
 // ---------------------------------------------------------------------------------------------
-// Options. Every default produces the shipped screenshots.
+// Options. Left at their defaults, these produce the screenshots that ship.
 
 const argv = process.argv.slice(2);
 const flag = (name, fallback) => {

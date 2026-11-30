@@ -1,4 +1,4 @@
-// Screenshot staging. Every stage poses the live run — real player, HUD, crumble warnings and falling
+// Screenshot staging. Each stage poses the live run — real player, HUD, crumble warnings and falling
 // blocks — then freezes the clock so the capture holds still: `?shot=title` is the poster over the
 // keep, `mine` the hero frame at the underground gold face, `start` the first look at the breaking
 // island, and `end` the win card at the charged beacon plaza.
@@ -43,8 +43,8 @@ function canSee(game, to) {
 }
 
 /**
- * Pick crust cells the camera actually sees, near a given point, so the staged cracks land on the
- * rim that is in the frame instead of on a block the island's own rock hides.
+ * Pick crust cells the camera actually sees, near a given point, so the staged cracks land on the rim
+ * that is in frame instead of on a block the island's own rock hides.
  */
 function glowingEdge(game, nearX, nearZ, limit) {
   const eye = game.player.eye();
@@ -77,8 +77,8 @@ const unit = (v) => {
   return [v[0] / len, v[1] / len, v[2] / len];
 };
 
-// Every staged view uses this same deep-violet sky and blood-red horizon. The cool field leaves
-// the beacon gold legible without turning one composition into a different time of day.
+// Every staged view shares this deep-violet sky and blood-red horizon. The cool field keeps the
+// beacon gold legible without turning one composition into a different hour of the day.
 const EMBERKEEP_SKY = {
   zenith: [0.31, 0.13, 0.58],
   horizon: [0.48, 0.055, 0.15],
@@ -89,7 +89,7 @@ const EMBERKEEP_SKY = {
 
 /**
  * The sky direction under a point of the frame, given as NDC (-1..1 in x and y). Each stage can put
- * the moon where its composition has room, instead of one fixed corner that half the shots miss.
+ * the moon where its composition has room, instead of one fixed corner that half the shots would miss.
  */
 function moonBehind(dir, x, y) {
   const right = unit(cross(dir, [0, 1, 0]));
@@ -184,8 +184,8 @@ function vistaZombie(game, x, z, y) {
 
 const SHOTS = {
   title(game) {
-    // The title card over a live establishing shot of the keep: the poster carries the name, and
-    // the island behind it is already turning.
+    // The title card over a live establishing shot of the keep: the poster carries the name, and the
+    // island behind it is already turning.
     game.titleTime = 0;
     game.updateTitleCamera();
     const eye = [8, 43, 0];
@@ -220,8 +220,8 @@ const SHOTS = {
     game.pig.targetX = 27.4;
     game.pig.targetZ = 29.6;
     game.pig.speed = 0;
-    // The cover carries the twist too: the east rim — the one edge the poster leaves in view, at
-    // the right of the frame — is already giving way. The bite is cut out of the real crust, its
+    // The cover carries the twist too: the east rim — the one edge the poster leaves in view, at the
+    // right of the frame — is already giving way. The bite is cut out of the real crust, its
     // neighbours are cracked orange and the pieces are tumbling into the void beside it.
     const top = ISLES.home.top;
     const bite = [[35, 33], [35, 32], [35, 31], [34, 32], [35, 30]];
@@ -229,8 +229,8 @@ const SHOTS = {
       game.world.set(x, top, z, ID.AIR);
       game.world.set(x, top - 1, z, ID.AIR);
     }
-    // Turf-coloured pieces: the cubes are spawned from the block they were, so the rubble reads as
-    // the keep's own green edge tumbling against the void instead of as anonymous brown dirt.
+    // Turf-coloured pieces: the cubes are spawned from the block they were, so the rubble reads as the
+    // keep's own green edge tumbling against the void rather than as anonymous brown dirt.
     const pieces = [
       { x: 35, y: top - 3, z: 32, id: ID.MOSS },
       { x: 35, y: top - 5, z: 31, id: ID.GRASS },
@@ -263,9 +263,9 @@ const SHOTS = {
     game.setZombie(31.5, 31.35, Math.atan2(px - 31.5, pz - 31.35));
 
     // The roof has given way. The island the keep stands on has been bitten right through above the
-    // gold face, so the bright purple starry sky is open to the tunnel and a shaft of it falls on
-    // the miner. The vent reaches past the tunnel's east wall, which puts real sky — not another
-    // rock face — at the top of the frame: everything from the roof up to the turf is gone.
+    // gold face, so the bright purple starry sky is open to the tunnel and a shaft of it falls on the
+    // miner. The vent reaches past the tunnel's east wall, which puts real sky — not another rock
+    // face — at the top of the frame: everything from the roof up to the turf is gone.
     const home = ISLES.home;
     const roofY = game.world.mine.roof;
     // A solid core first: everything above the gold face, from just in front of the camera past the
@@ -276,8 +276,8 @@ const SHOTS = {
         for (let y = roofY; y <= home.top + 2; y += 1) game.world.set(x, y, z, ID.AIR);
       }
     }
-    // Then a ragged fringe, stepped down and bitten by two cheap sines, so the tear reads as torn
-    // rock instead of a cut rectangle.
+    // Then a ragged fringe, stepped down and bitten by two cheap sines, so the tear reads as torn rock
+    // instead of a cut rectangle.
     for (let x = 29; x <= 39; x += 1) {
       for (let z = 26; z <= 34; z += 1) {
         if (x >= 29 && x <= 37 && z >= 28 && z <= 32) continue;
@@ -303,8 +303,8 @@ const SHOTS = {
     game.crumble.front = [];
     game.crumble.warnings.clear();
 
-    // The keep above is still giving way: molten cracks around the lip of the vent and three chunks
-    // of stone and dirt caught mid-fall in the open air, so the twist reads even underground.
+    // The keep above is still giving way: molten cracks around the lip of the vent and three chunks of
+    // stone and dirt caught mid-fall in the open air, so the twist reads even underground.
     const lip = [];
     for (const [x, z] of [[29, 28], [29, 30], [29, 32], [31, 25], [34, 25], [36, 25], [38, 30], [33, 35]]) {
       if (game.world.get(x, roofY, z) !== ID.AIR) lip.push({ x, y: roofY, z });
@@ -333,8 +333,8 @@ const SHOTS = {
     if (statsCard) statsCard.style.display = 'none';
     const hintCard = document.getElementById('hint');
     if (hintCard) hintCard.style.display = 'none';
-    // syncHud paints the held item from the slot, so the highlighted SWORD slot and the cyan sword
-    // in the hand are one decision rather than two.
+    // syncHud paints the held item from the slot, so the highlighted SWORD slot and the cyan sword in
+    // the hand are one decision rather than two.
     game.syncHud();
     // Freeze the held sword mid-swing, so the shot reads as a strike and not a pose.
     game.hud.el.held.classList.add('swing');
@@ -409,16 +409,16 @@ const SHOTS = {
     game.debugBlock(Math.floor(px), home.top, Math.floor(pz), ID.GRASS);
     game.debugBlock(Math.floor(px), home.top - 1, Math.floor(pz), ID.DIRT);
 
-    // Most of the fall has already happened: keep the footing around the camera, the house, the
-    // tree and the pig, and let the rest of the turf go, so the integrity bar tells the story.
+    // Most of the fall has already happened: keep the footing around the camera, the house, the tree
+    // and the pig, and let the rest of the turf go, so the integrity bar tells the story.
     game.shock(70, 8, [
       { x: px, z: pz, r: 4 },
       { x: home.x + 1, z: home.z + 4, r: 4.6 },
       { x: home.x + 5, z: home.z - 1, r: 2.4 },
     ]);
 
-    // A deep notch torn out of the rim on the near left, so the frame shows the island's edge
-    // dropping into the void rather than a bald patch of turf.
+    // A deep notch torn out of the rim on the near left, so the frame shows the island's edge dropping
+    // into the void rather than a bald patch of turf.
     const biteX = home.x + 5.5;
     const biteZ = home.z - 4.5;
     for (const cell of game.world.crustCells) {
@@ -443,11 +443,11 @@ const SHOTS = {
       && !game.crumble.warnings.has(keyOf(c.x, c.y, c.z)));
     game.crumble.front = rim.slice(0, 3);
 
-    // Blocks caught mid-fall: turf-coloured chunks stepping down through the void that is open to
-    // the left of the rim, at heights 26, 25 and 23 — low ones placed here are only visible once
-    // they are well clear of the island, because the rim itself hides everything under its lip.
-    // They hang outside the silhouette, so the rubble reads as the keep's own edge tumbling away
-    // rather than as terrain that happens to be in the frame.
+    // Blocks caught mid-fall: turf-coloured chunks stepping down through the void that is open to the
+    // left of the rim, at heights 26, 25 and 23 — low ones placed here are only visible once they are
+    // well clear of the island, because the rim itself hides everything under its lip. They hang
+    // outside the silhouette, so the rubble reads as the keep's own edge tumbling away rather than as
+    // terrain that happens to be in the frame.
     const fall = [
       { x: 40, y: 26, z: 22, id: ID.GRASS },
       { x: 40, y: 25, z: 23, id: ID.DIRT },
@@ -471,8 +471,8 @@ const SHOTS = {
   },
 
   end(game) {
-    // A real arrival at the beacon plaza: keep the surviving crust and the run's own stats,
-    // carry all five embers, then use the same interaction as E in an ordinary playthrough.
+    // A real arrival at the beacon plaza: keep the surviving crust and the run's own stats, carry all
+    // five embers, then use the same interaction as E in an ordinary playthrough.
     game.shock(68, 5, [{ x: ISLES.home.x, z: ISLES.home.z, r: 5 }]);
     game.embers = 5;
     game.time = 97;
@@ -489,8 +489,8 @@ const SHOTS = {
     game.crumble.front = [];
     game.crumble.warnings.clear();
     game.tryBeacon();
-    // Pull above the treetops after the real win: a closer descending view across the sky garden.
-    // Keep the winning player at the beacon; only the capture camera flies away.
+    // Pull above the treetops after the real win: a closer descending view across the sky garden. Keep
+    // the winning player at the beacon; only the capture camera flies away.
     game.player.eye = () => [25, 58, 8];
     facePoint(game.player, [55, 27, 43]);
     vistaIsle(game, 57, 19, 31, 6, [[-1, 1], [2, 2]]);
@@ -539,8 +539,8 @@ export async function stageShot(game, name) {
   game.shotSky = { ...EMBERKEEP_SKY };
   // Three frames: one to rebuild the dirty chunks, one to upload them, one to settle the HUD.
   await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-  // The pickup note is raised only now: software WebGL can spend seconds uploading chunks, and a
-  // toast raised before that wait would fade out before the camera ever saw it.
+  // The pickup note is raised only now: software WebGL can spend seconds uploading chunks, and a toast
+  // raised before that wait would fade out before the camera ever saw it.
   if (game.shotToast) {
     game.hud.silent = false;
     game.hud.toast(game.shotToast, '');

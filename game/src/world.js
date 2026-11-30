@@ -1,4 +1,4 @@
-// The keep itself. A sparse voxel grid holds three sky islands, a pine-like canopy, crystal embers on
+// The keep itself. A sparse voxel grid holds three sky isles, a pine-like canopy, crystal embers on
 // the middle isle, a beacon on the far isle and a haze of tiny decorative islets. It also owns the
 // keep's integrity — the fraction of home and middle top-layer blocks still standing — and the voxel
 // raycast used by the pickaxe, the sword and the block highlight.
@@ -82,7 +82,7 @@ export class World {
     return previous;
   }
 
-  /** Write a cell during generation without any dirty tracking. */
+  /** Write a cell during generation, with no dirty tracking. */
   raw(x, y, z, id) {
     if (!this.inside(x, y, z)) return;
     this.data[this.offset(x, y, z)] = id;
@@ -144,12 +144,12 @@ export class World {
 
     this.sealMine(carved, home);
 
-    // Ore in the seam rock, in clusters: a single glowing block looks like a stray, a seam looks
-    // like a reason to swing the pickaxe.
+    // Ore in the seam rock, in clusters: a single glowing block looks like a stray, while a seam
+    // looks like a reason to swing the pickaxe.
     const oreRng = forkRng(this.seed, 'gold-mine');
     const shell = [];
-    // The stair climbs through the tunnel's far wall, so some shell cells are open air: never drop
-    // ore into a doorway the player has to walk through.
+    // The stair climbs through the tunnel's far wall, so some shell cells are open air: never drop ore
+    // into a doorway the player has to walk through.
     const addShell = (x, y, z) => {
       if (carved.has(keyOf(x, y, z))) return;
       shell.push([x, y, z]);
@@ -213,8 +213,8 @@ export class World {
             if (carved.has(keyOf(x + dx, ny, z + dz))) continue;
             const found = this.get(x + dx, ny, z + dz);
             if (found === ID.AIR) this.raw(x + dx, ny, z + dz, ID.STONE);
-            // The shell is slate, not turf: left as found, the island's moss and grass bands would
-            // show through as bright green patches in a torch-lit tunnel and change its climate.
+            // The shell is slate, not turf: left as found, the island's moss and grass bands would show
+            // through as bright green patches in a torch-lit tunnel and change its climate.
             else if (found === ID.MOSS || found === ID.GRASS || found === ID.DIRT) {
               this.raw(x + dx, ny, z + dz, ID.STONE);
             }
@@ -275,8 +275,8 @@ export class World {
         const wobble = this.noise(x * 0.24 + 4.2, z * 0.24 + 9.3);
         const depth = 2 + Math.round(Math.pow(inward, 0.72) * (8 + reach * 0.35) + wobble * 2.2);
 
-        // The top layer decides the island's colour: pale stone on the beacon platform, moss near
-        // the rims and in random patches, turf everywhere else.
+        // The top layer decides the island's colour: pale stone on the beacon platform, moss near the
+        // rims and in random patches, turf everywhere else.
         let top = ID.GRASS;
         if (isle.kind === 'beacon') {
           top = dist < 2.4 ? ID.PALE : ID.GRASS;
@@ -460,8 +460,8 @@ export class World {
       const centreX = Math.round(ISLES.home.x + dx);
       const centreZ = Math.round(ISLES.home.z + dz);
       if (centreX < 4 || centreZ < 4 || centreX > this.sx - 5 || centreZ > this.sz - 5) continue;
-      // One radius per islet, not one per cell: a decorative islet should be a small coherent disc
-      // in the haze, not a speckled cloud of single blocks.
+      // One radius per islet, not one per cell: a decorative islet should be a small coherent disc in
+      // the haze, not a speckled cloud of single blocks.
       const rim = r * (0.82 + islandRng() * 0.26);
       for (let x = Math.floor(centreX - r - 1); x <= Math.ceil(centreX + r + 1); x += 1) {
         for (let z = Math.floor(centreZ - r - 1); z <= Math.ceil(centreZ + r + 1); z += 1) {
@@ -538,8 +538,8 @@ export class World {
 }
 
 /**
- * Amanatides & Woo voxel traversal: the first solid block along a ray, with the face normal crossed
- * to enter it. Used for the pickaxe, the sword and the block highlight.
+ * Amanatides & Woo voxel traversal: the first solid block along a ray, with the face normal crossed to
+ * enter it. Used for the pickaxe, the sword and the block highlight.
  */
 export function raycast(world, origin, dir, maxDist = 6) {
   let x = Math.floor(origin[0]);

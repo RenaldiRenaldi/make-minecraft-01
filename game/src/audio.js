@@ -1,6 +1,6 @@
-// All sound is generated live with WebAudio; the hand-in ships no audio files. Filtered noise bursts
+// Every sound is synthesised live in WebAudio; the hand-in ships no audio files. Filtered noise bursts
 // cover the pickaxe and debris, short pitched blips cover chimes and refusals, and falling sweeps
-// carry a collapse and the void. The context is created on the Play gesture, since browsers keep
+// carry a collapse and the void. The context is created on the Play gesture, because browsers keep
 // audio suspended until the player interacts.
 
 const MASTER_GAIN = 0.22;
@@ -14,7 +14,7 @@ export class Sfx {
     this.muted = false;
   }
 
-  /** Create or resume the context. Safe to call on every Play; it does nothing after the first. */
+  /** Create or resume the context. Safe to call on every Play; after the first it does nothing. */
   unlock() {
     if (this.ctx) {
       if (this.ctx.state === 'suspended') this.ctx.resume();
@@ -34,7 +34,7 @@ export class Sfx {
     this.master = this.ctx.createGain();
     this.master.gain.value = MASTER_GAIN;
 
-    // The limiter is the ceiling that keeps a collapse, a placement and an ember chime from stacking
+    // The limiter is the ceiling that stops a collapse, a placement and an ember chime from stacking
     // into a clip.
     const limiter = this.ctx.createDynamicsCompressor();
     limiter.threshold.value = -10;
@@ -44,7 +44,7 @@ export class Sfx {
     limiter.release.value = 0.18;
     this.master.connect(limiter).connect(this.ctx.destination);
 
-    // One second of noise, built once and reused by every impact so no sound allocates a buffer.
+    // A second of noise, built once and reused by every impact, so no sound allocates a buffer.
     const frames = Math.floor(this.ctx.sampleRate);
     this.noiseBuffer = this.ctx.createBuffer(1, frames, this.ctx.sampleRate);
     const samples = this.noiseBuffer.getChannelData(0);
@@ -81,7 +81,7 @@ export class Sfx {
     source.start(now, Math.random() * 0.5, duration + 0.02);
   }
 
-  /** A pitched blip, optionally sliding, used for every chime and sweep in the game. */
+  /** A pitched blip, optionally sliding: every chime and sweep in the game is one of these. */
   tone(frequency, duration = 0.18, gain = 0.4, slide = 0, wave = 'sine', delay = 0) {
     if (!this.ctx || this.muted) return;
     const ctx = this.ctx;
@@ -129,14 +129,14 @@ export class Sfx {
     this.tone(990, 0.3, 0.18, 0, 'sine', 0.09);
   }
 
-  /** Gold rings brighter and heavier than turf: a high strike and two chimes over it. */
+  /** Gold rings brighter and heavier than turf: a high strike, with two chimes laid over it. */
   gold() {
     this.noise(0.1, 2100, 0.3, 'bandpass');
     this.tone(880, 0.24, 0.2, 120, 'triangle');
     this.tone(1320, 0.3, 0.13, 0, 'sine', 0.07);
   }
 
-  /** A brief bright chord for spending ore on a keep upgrade. */
+  /** A short bright chord for spending ore on a keep upgrade. */
   upgrade() {
     this.tone(523, 0.2, 0.2, 170, 'triangle');
     this.tone(784, 0.24, 0.16, 0, 'sine', 0.08);

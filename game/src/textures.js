@@ -1,7 +1,7 @@
 // All of EMBERKEEP's art is painted here in code, one 32px tile at a time: teal turf, amber loam,
-// slate, warm planks, glowing embers and the beacon's cyan core. Nothing comes from disk or the
-// network. The atlas is eight tiles by four; the cloud owns a separate canvas so the sky can drift a
-// single sprite past the camera rather than a whole sheet.
+// slate, warm planks, glowing embers and the beacon's cyan core. Nothing comes from disk or the network.
+// The atlas is eight tiles by four; the cloud owns a separate canvas, so the sky can drift a single
+// sprite past the camera rather than a whole sheet.
 
 import { TILE } from './config.js';
 import { hashSeed, makeRng } from './random.js';
@@ -43,8 +43,8 @@ function bevelEdge(g, x0, y0) {
 
 function paintGrassTop(g, x0, y0, rand) {
   fill(g, x0, y0, '#33b39a');
-  // Broad clumps first, then a lighter salt-and-pepper. At 512px the turf has to read as turf
-  // instead of television static.
+  // Broad clumps first, then a lighter salt-and-pepper. At 512px the turf has to read as turf rather
+  // than as television static.
   for (let i = 0; i < 10; i += 1) {
     g.fillStyle = choose(rand, ['#2f9e88', '#3bbda4', '#2c9481']);
     g.fillRect(x0 + Math.floor(rand() * 29), y0 + Math.floor(rand() * 29), 3 + Math.floor(rand() * 3), 2 + Math.floor(rand() * 3));
@@ -93,7 +93,7 @@ function paintStone(g, x0, y0, rand) {
     g.fillRect(x, y, 4 + Math.floor(rand() * 5), 3 + Math.floor(rand() * 4));
   }
   scatter(g, x0, y0, rand, ['#5b6d78', '#93a5af', '#6b7d89'], 60, 2);
-  // A single crack with a right-angled branch.
+  // A single crack, with a right-angled branch.
   g.fillStyle = '#4f606a';
   g.fillRect(x0 + 4, y0 + 20, 9, 1);
   g.fillRect(x0 + 13, y0 + 20, 1, 4);
@@ -172,7 +172,7 @@ function paintBeacon(g, x0, y0, rand) {
   core.addColorStop(1, 'rgba(90, 232, 250, 0)');
   g.fillStyle = core;
   g.fillRect(x0, y0, TILE_PX, TILE_PX);
-  // A thin diamond outline: the core must read as a crystal, not a light bulb.
+  // A thin diamond outline: the core must read as a crystal, not as a light bulb.
   g.strokeStyle = 'rgba(220, 255, 255, 0.85)';
   g.lineWidth = 1;
   g.beginPath();
@@ -308,7 +308,7 @@ function paintPigEye(g, x0, y0) {
 }
 
 function paintLava(g, x0, y0, rand) {
-  // Molten rock: dark crust plates over a hot core, so it reads as lava and not orange stone.
+  // Molten rock: dark crust plates over a hot core, so it reads as lava and not as orange stone.
   fill(g, x0, y0, '#a82c0c');
   scatter(g, x0, y0, rand, ['#cf3f10', '#8f2208', '#e85a16'], 96, 3);
   for (let i = 0; i < 7; i += 1) {

@@ -1,12 +1,12 @@
-// Sky and fog, which amount to a second HUD: the weather reports the keep's condition. Above 60%
+// Sky and fog work as a second HUD: the weather reports on the keep's condition. Above 60%
 // integrity the sky is bright pink-purple; between 60% and 30% it deepens toward dusk; below 30% it
-// turns wounded magenta and the alarm runs. Fog mixes from the same palette so the horizon and the
-// islands never disagree, and the sun glow fades along with the keep.
+// turns wounded magenta and the alarm runs. Fog is mixed from the same palette so horizon and
+// islands never disagree, and the sun's glow fades as the keep does.
 
 import { CRUMBLE } from './config.js';
 
-// Deep purple overhead, magenta through the middle and warm dusk light on the horizon; the
-// renderer's three-stop gradient lifts the horizon colour toward pink-orange.
+// Deep purple overhead, magenta through the middle, warm dusk on the horizon; the renderer's
+// three-stop gradient lifts that horizon colour toward pink-orange.
 const SKY_CLEAR = {
   zenith: [0.34, 0.17, 0.62],
   horizon: [1.0, 0.6, 0.82],
@@ -40,7 +40,7 @@ function lerpChannel(from, to, t) {
   return out;
 }
 
-/** A whole palette, blended channel by channel, with the sun glow treated as a fourth number. */
+/** A whole palette, blended channel by channel, with the sun glow carried as a fourth number. */
 function lerpSky(from, to, t) {
   return {
     zenith: lerpChannel(from.zenith, to.zenith, t),
@@ -52,8 +52,8 @@ function lerpSky(from, to, t) {
 }
 
 /**
- * The gold workings, where there is barely a sky to read: a violet-black haze that closes the tunnel
- * twenty blocks out, with the surface purple bleeding in through the roof vent. The torches that
+ * The gold workings, where there is hardly a sky to read: a violet-black haze that shuts the tunnel
+ * twenty blocks out, with the surface purple bleeding down through the roof vent. The torches that
  * light it belong to the renderer, not to this palette.
  */
 export const CAVE = {
@@ -64,13 +64,13 @@ export const CAVE = {
   sunGlow: 0.4,
 };
 
-/** Underground has no alarm and no sun: just the haze and its own lights. */
+/** Below ground there is no alarm and no sun: only the haze and its own lights. */
 export function caveAtmosphere() {
   return { ...CAVE, alarm: false, cave: true };
 }
 
 /**
- * The sky for an integrity percentage. The HUD only reads `alarm`; the colours go to the renderer,
+ * The sky for an integrity percentage. The HUD reads only `alarm`; the colours go to the renderer,
  * which is why the returned object carries both.
  */
 export function atmosphere(integrity) {
@@ -82,10 +82,10 @@ export function atmosphere(integrity) {
   if (value >= duskAt) {
     sky = SKY_CLEAR;
   } else if (value >= dangerAt) {
-    // 60% down to 30%: cross the whole dusk band, reaching full dusk at the danger line.
+    // 60% down to 30%: cross the whole dusk band, arriving at full dusk on the danger line.
     sky = lerpSky(SKY_CLEAR, SKY_DUSK, (duskAt - value) / (duskAt - dangerAt));
   } else {
-    // 30% down to 0%: dusk goes red, fully red only at zero.
+    // 30% down to 0%: dusk goes red, and only at zero is it fully red.
     sky = lerpSky(SKY_DUSK, SKY_DANGER, (dangerAt - value) / dangerAt);
   }
 

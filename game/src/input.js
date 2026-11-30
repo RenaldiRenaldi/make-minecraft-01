@@ -1,6 +1,6 @@
-// A single home for keyboard and mouse: held keys, both mouse buttons, per-frame look deltas, wheel
-// notches and a queue of discrete presses. Taps are queued instead of polled, so a quick press between
-// two frames is never lost, and every held input is released when focus disappears.
+// The single home for keyboard and mouse: held keys, both buttons, per-frame look deltas, wheel
+// notches and a queue of discrete presses. Taps are queued rather than polled, so a quick press between
+// two frames is never lost, and every held input is released when focus goes away.
 
 const PREVENTED_KEYS = [
   'Space', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE', 'KeyM',
@@ -8,7 +8,7 @@ const PREVENTED_KEYS = [
   'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
 ];
 
-/** Look deltas are clamped per event: a stale pointer-lock jump can otherwise snap the camera. */
+/** Look deltas are clamped per event: one stale pointer-lock jump can otherwise snap the camera. */
 const LOOK_LIMIT = 160;
 
 export class Input {
@@ -25,7 +25,7 @@ export class Input {
 
     window.addEventListener('keydown', (event) => {
       const tag = event.target && event.target.tagName;
-      // Typing in a field, a browser shortcut or a held-down repeat is not a game action.
+      // A field being typed in, a browser shortcut or a held-down repeat is not a game action.
       if (tag === 'INPUT' || tag === 'TEXTAREA' || event.metaKey || event.ctrlKey) return;
       if (event.repeat) return;
       this.keys.add(event.code);
@@ -84,14 +84,14 @@ export class Input {
     });
   }
 
-  /** Only callable from a real gesture (the Play button or a click on the view). */
+  /** Only callable from a real gesture (the Play button, or a click on the view). */
   requestLock() {
     if (!this.canvas.requestPointerLock) return;
     try {
       const request = this.canvas.requestPointerLock();
       if (request && request.catch) request.catch(() => {});
     } catch {
-      // A refused lock is harmless: the game plays, it just cannot capture the mouse.
+      // A refused lock is harmless: the game still plays, it just cannot capture the mouse.
     }
   }
 
@@ -100,8 +100,8 @@ export class Input {
   }
 
   /**
-   * Forget every key, button, delta and queued press. Called when focus is lost (so no pickaxe keeps
-   * swinging) and when the overlay takes over (so a stray key cannot fire into a card).
+   * Forget every key, button, delta and queued press. Used when focus is lost (so no pickaxe keeps
+   * swinging) and when an overlay takes over (so a stray key cannot fire into a card).
    */
   release() {
     this.keys.clear();
@@ -112,14 +112,14 @@ export class Input {
     this.wheel = 0;
   }
 
-  /** Take the queued presses and clear the queue. */
+  /** Take the queued presses, and clear the queue. */
   drainActions() {
     const queued = this.actions;
     this.actions = [];
     return queued;
   }
 
-  /** Take the accumulated look distance since the last call. */
+  /** Take the look distance accumulated since the last call. */
   drainLook() {
     const delta = { dx: this.dx, dy: this.dy };
     this.dx = 0;
@@ -127,7 +127,7 @@ export class Input {
     return delta;
   }
 
-  /** Take the accumulated wheel notches since the last call. */
+  /** Take the wheel notches accumulated since the last call. */
   drainWheel() {
     const notches = this.wheel;
     this.wheel = 0;

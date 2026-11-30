@@ -1,4 +1,4 @@
-// Ashwalkers: ochre-skinned original creatures in ragged teal clothes, with ember eyes.
+// Ashwalkers — ochre-skinned creatures of our own making, dressed in ragged teal with ember eyes.
 import { ID, MINE } from './config.js';
 
 export class Zombie {
@@ -31,7 +31,7 @@ export class Zombie {
     this.yaw = Math.atan2(dx, dz);
     if (Math.abs(player[1] - this.y) > 1.2 || this.stun > 0 || distance < 1.15) return;
     const step = dt * this.speed / (distance || 1);
-    // No phasing through rock and no crossing voids; bodies never trap the player.
+    // Bodies walk around rock and never cross a void; they also cannot trap the player.
     for (const [nx, nz] of [[this.x + dx * step, this.z + dz * step],
       [this.x + dx * step, this.z], [this.x, this.z + dz * step]]) {
       if (this.clear(nx, this.y, nz)) { this.x = nx; this.z = nz; break; }
@@ -51,14 +51,14 @@ export class Zombie {
     put(ID.ZOMBIE_PANTS, sway, 0.14, 0.23, 0.21, 0.46, 0.24);
     put(ID.ZOMBIE_PANTS, -sway, -0.14, 0.23, 0.21, 0.46, 0.24);
     put(ID.ZOMBIE_SHIRT, 0, 0, 0.78, 0.54, 0.65, 0.34);
-    // Ragged hem, exposed knee and mismatched torn sleeves.
+    // A ragged hem, one bared knee, and sleeves that do not match.
     put(ID.ZOMBIE_SKIN, 0.13, 0.14, 0.4, 0.12, 0.14, 0.03);
     put(ID.ZOMBIE_SHIRT, 0.04, -0.2, 0.43, 0.13, 0.16, 0.32);
     put(ID.ZOMBIE_SHIRT, 0.04, 0.33, 1.0, 0.19, 0.27, 0.26);
     put(ID.ZOMBIE_SKIN, 0.29, 0.33, 1.0 + sway, 0.18, 0.18, 0.64);
     put(ID.ZOMBIE_SKIN, 0.29, -0.33, 1.04 - sway, 0.18, 0.18, 0.64);
     put(ID.ZOMBIE_SKIN, sway, 0, 1.43, 0.5, 0.47, 0.44);
-    // Separate emissive eye voxels stay bright in the unlit mine.
+    // Eyes are separate emitting voxels so they still burn in the unlit mine.
     for (const side of [-0.135, 0.135]) {
       put(ID.ZOMBIE_MOUTH, 0.232 + sway, side, 1.48, 0.185, 0.16, 0.035);
       put(ID.ZOMBIE_EYE, 0.255 + sway, side, 1.48, 0.135, 0.105, 0.035);

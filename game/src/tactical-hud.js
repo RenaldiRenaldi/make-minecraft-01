@@ -1,7 +1,7 @@
 import { HEARTS, ID } from './config.js';
 import { raycast } from './world.js';
 
-// A transparent overlay canvas carrying camera-facing health bars and the small navigation map.
+// A see-through overlay canvas carrying camera-facing health bars and the little navigation map.
 export class TacticalHud {
   constructor() {
     this.canvas = document.createElement('canvas');
@@ -48,7 +48,7 @@ export class TacticalHud {
     for (const z of game.zombies) if (z.health > 0) {
       bar([z.x, z.y + 1.95, z.z], z.health, z.maxHealth, 'ASHWALKER', '#f49a5b');
     }
-    // The burning human shares the player's three-heart meter, as does the first-person HUD.
+    // The burning human shares the player's three-heart meter, exactly as the first-person HUD does.
     bar([game.miner.x, game.miner.y + 2.35, game.miner.z], game.hearts, HEARTS, 'MINER', '#55e0be');
     this.map(game, ui);
     g.restore();
@@ -60,7 +60,7 @@ export class TacticalHud {
     g.strokeStyle = '#8d9a9680'; g.lineWidth = 1; g.strokeRect(x + 0.5, y + 0.5, size, size + 22 * ui);
     const pad = 8 * ui, scale = (size - pad * 2) / 72;
     const px = n => x + pad + (n - 12) * scale, pz = n => y + pad + (n - 12) * scale;
-    // Actual turf/bridge footprint, cached until the world's crust count or seed changes.
+    // The true turf/bridge footprint, cached until the world or the crust count changes.
     if (this.world !== game.world || this.standing !== game.countStanding()) {
       this.world = game.world; this.standing = game.countStanding(); this.land = [];
       for (let z = 12; z < 84; z++) for (let x = 12; x < 84; x++) {

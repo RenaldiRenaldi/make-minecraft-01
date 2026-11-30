@@ -1,7 +1,7 @@
-// EMBERKEEP's compact matrix toolkit, laid out for WebGL's column-major uniforms: identity, product,
+// EMBERKEEP's compact matrix toolkit, arranged for WebGL's column-major uniforms: identity, product,
 // symmetric perspective, right-handed look-at, cofactor inverse (the sky shader walks view rays with
-// it) and a TRS builder for props. Nothing allocates per frame beyond the caller's own buffers; each
-// result is written into a Float32Array passed in.
+// it) and a TRS builder for props. Nothing here allocates per frame beyond the caller's own buffers;
+// every result is written into a Float32Array passed in.
 
 /** A fresh identity matrix. */
 export function mat4() {
@@ -14,8 +14,8 @@ export function mat4() {
 }
 
 /**
- * target = left * right in column-major order, so projection * view can be assembled in the order
- * WebGL expects. Each column of the right factor is spread across the four columns of the left.
+ * target = left * right in column-major order, so projection * view can be assembled the way WebGL
+ * expects. Each column of the right factor is spread across the four columns of the left.
  */
 export function multiply(target, left, right) {
   const l00 = left[0], l01 = left[1], l02 = left[2], l03 = left[3];
@@ -55,8 +55,8 @@ export function lookAt(target, eye, centre, up) {
   let vzz = eye[2] - centre[2];
   let vlen = Math.hypot(vzx, vzy, vzz);
   if (vlen < 1e-6) {
-    // Eye and centre coincide, so there is no forward axis to normalise. Aim down -Z instead of
-    // dividing by zero and handing the shader a NaN basis.
+    // Eye and centre coincide, so there is no forward axis to normalise. Aim down -Z rather than
+    // divide by zero and hand the shader a NaN basis.
     vzx = 0; vzy = 0; vzz = -1;
   } else {
     vzx /= vlen; vzy /= vlen; vzz /= vlen;
@@ -74,7 +74,7 @@ export function lookAt(target, eye, centre, up) {
   }
   vxx /= vlen; vxy /= vlen; vxz /= vlen;
 
-  // The third axis closes the basis: view axis crossed with right.
+  // The third axis closes the basis: the view axis crossed with right.
   const vyx = vzy * vxz - vzz * vxy;
   const vyy = vzz * vxx - vzx * vxz;
   const vyz = vzx * vxy - vzy * vxx;
@@ -136,9 +136,9 @@ export function invert(target, source) {
 }
 
 /**
- * Right and up axes for a camera-facing quad along dir. The cloud billboards use this: the axes are
- * derived from the look direction itself, so a billboard stays square to the camera regardless of
- * how the view matrix was assembled.
+ * Right and up axes for a camera-facing quad along dir. The cloud billboards use this: the axes come
+ * from the look direction itself, so a billboard stays square to the camera no matter how the view
+ * matrix was assembled.
  */
 export function billboardBasis(right, up, dir) {
   // right = normalize(worldUp x dir); up = dir x right.

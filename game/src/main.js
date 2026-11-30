@@ -1,6 +1,6 @@
-// Entry point: build the atlas, WebGL renderer, HUD, input, audio and the run, then hand the frame
-// clock to requestAnimationFrame. ?seed= chooses the keep and ?shot= poses one of the four captures,
-// flagging the page once the frame is complete.
+// Entry point: build the atlas, the WebGL renderer, the HUD, input, audio and the run, then hand the
+// clock to requestAnimationFrame. ?seed= picks the keep and ?shot= poses one of the four captures,
+// flagging the page once that frame is complete.
 
 import { createAtlas } from './textures.js';
 import { parseSeed } from './random.js';
@@ -39,7 +39,7 @@ try {
   window.__atlas = atlas;
   window.__renderer = renderer;
 
-  // A lost GL context should say so rather than freeze on the last sky it drew.
+  // A lost GL context should say so, not freeze on the last sky it managed to draw.
   canvas.addEventListener('webglcontextlost', (event) => {
     event.preventDefault();
     showFailure('The graphics context was lost. Reload the page to rebuild the keep.');
@@ -54,11 +54,11 @@ if (game) {
   let drawn = 0;
 
   const frame = (now) => {
-    // Clamp the step: a tab woken after a pause must not teleport the player through the island.
+    // Clamp the step, so a tab woken from a pause cannot teleport the player through the island.
     const dt = Math.min(0.05, Math.max(0, (now - previous) / 1000));
     previous = now;
 
-    // A hidden tab keeps firing animation frames. Skipping them saves the GPU — except during a
+    // A hidden tab keeps firing animation frames; skipping them saves the GPU — except during a
     // staged capture, whose readiness handshake needs real frames to run.
     if (!shot && document.hidden) {
       requestAnimationFrame(frame);
@@ -74,7 +74,7 @@ if (game) {
   requestAnimationFrame(frame);
 
   if (shot) {
-    // Pose after the first real frame, when the initial chunk uploads have finished.
+    // Pose after the first real frame, once the initial chunk uploads have finished.
     requestAnimationFrame(() => {
       stageShot(game, shot)
         .then(() => {

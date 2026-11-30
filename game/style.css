@@ -673,6 +673,8 @@ html, body {
 .screen {
     align-items: center;
     animation: fadeIn 0.4s ease;
+    /* The scrim only has to hold the type down, not hide the sky: the purple keeps its own colour
+       through the poster and the card, which is why both are much lighter than a plain dimmer. */
     background:
       radial-gradient(80% 70% at 22% 45%, rgba(6, 14, 20, 0.88) 0%, rgba(6, 14, 20, 0.5) 45%, rgba(6, 14, 20, 0.12) 68%, rgba(6, 14, 20, 0.02) 82%),
       linear-gradient(180deg, rgba(6, 14, 20, 0.16), rgba(6, 14, 20, 0.44));
@@ -747,6 +749,8 @@ html, body {
     filter: drop-shadow(0 6px 24px rgba(255, 150, 70, 0.25));
 }
 
+/* The one-line twist under the name: short, heavy and readable at thumbnail size, where the
+   lede's paragraph would turn to grey mush. */
 .poster__headline {
     color: var(--cream);
     font-size: clamp(22px, 2.85vw, 36px);

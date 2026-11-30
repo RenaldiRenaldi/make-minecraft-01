@@ -1,7 +1,7 @@
 // Sky and fog, which are really a second HUD: the weather reports the keep's condition. Above 60%
-// integrity the sky is a warm afternoon; from 60% down to 30% it drifts to a burnt dusk; under 30%
-// it is blood red and the alarm runs. Fog is mixed from the same palette so the horizon and the
-// islands never disagree, and the sun glow fades as the keep does.
+// integrity the sky is a bright pink-purple; from 60% down to 30% it deepens toward dusk; under 30%
+// it turns wounded magenta and the alarm runs. Fog is mixed from the same palette so the horizon and
+// the islands never disagree, and the sun glow fades as the keep does.
 
 import { CRUMBLE } from './config.js';
 
@@ -50,14 +50,15 @@ function lerpSky(from, to, t) {
 }
 
 /**
- * The gold workings, where there is no sky to read: a soot-coloured haze that swallows the tunnel
- * twenty blocks out. The torches that light it belong to the renderer, not to this palette.
+ * The gold workings, where there is barely a sky to read: a violet-black haze that closes the tunnel
+ * twenty blocks out, with the purple of the surface bleeding in through the vent in the roof. The
+ * torches that light it belong to the renderer, not to this palette.
  */
 export const CAVE = {
   zenith: [0.46, 0.26, 0.72],
   horizon: [0.82, 0.5, 0.9],
   nadir: [0.2, 0.11, 0.34],
-  fog: [0.12, 0.09, 0.18],
+  fog: [0.14, 0.1, 0.2],
   sunGlow: 0.4,
 };
 

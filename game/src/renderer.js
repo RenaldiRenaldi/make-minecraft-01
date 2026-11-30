@@ -16,8 +16,9 @@ import { BLOCKS, CHUNK, TILE } from './config.js';
 import { billboardBasis, invert, lookAt, mat4, modelMatrix, multiply, perspective } from './math3d.js';
 import { FLOATS_PER_VERTEX, buildBlockCube, buildChunk, buildCube } from './mesher.js';
 
-/** Four torch lights is enough to light a tunnel and cheap enough for a software rasteriser. */
-const MAX_LIGHTS = 4;
+/** Five lights is enough for a tunnel's torches, the miner's fire and one shaft of sky, and still
+ * cheap enough for a software rasteriser. */
+const MAX_LIGHTS = 5;
 
 /** Half the diagonal of a chunk: the radius of the sphere used to cull one. */
 const CHUNK_RADIUS = (Math.sqrt(3) * CHUNK) / 2;
@@ -59,11 +60,11 @@ uniform float uFogNear;
 uniform float uFogFar;
 uniform float uTime;
 // Ambient is 1.0 outdoors, where the sun does the work; under rock it drops to a fraction and the
-// torch lights below have to carry the frame. Four of them, squared falloff, no shadows.
+// torch lights below have to carry the frame. Five of them, squared falloff, no shadows.
 uniform float uAmbient;
-uniform vec3 uLightPos[4];
-uniform vec3 uLightColor[4];
-uniform float uLightRange[4];
+uniform vec3 uLightPos[5];
+uniform vec3 uLightColor[5];
+uniform float uLightRange[5];
 varying vec2 vUV;
 varying float vShade;
 varying float vGlow;
@@ -72,7 +73,7 @@ varying vec3 vWorld;
 void main() {
   vec4 tex = texture2D(uTex, vUV);
   vec3 col = tex.rgb * vShade * uAmbient;
-  for (int i = 0; i < 4; i++) {
+  for (int i = 0; i < 5; i++) {
     // An unused light has range 0, which the max() below turns into no contribution at all.
     float reach = max(uLightRange[i], 0.0001);
     float att = max(0.0, 1.0 - distance(vWorld, uLightPos[i]) / reach);
@@ -121,28 +122,29 @@ void main() {
   float sun = max(dot(dir, uSunDir), 0.0);
   col += vec3(0.85, 0.72, 1.0) * pow(sun, 10.0) * 0.6 * uSunGlow;
   col += vec3(1.0, 0.98, 1.0) * pow(sun, 240.0) * 1.6 * uSunGlow;
-  // Soft violet cloud banks, brighter and thicker low over the horizon so every outdoor shot
-  // carries clouds even when no billboard puff happens to be in frame.
+  // Soft violet cloud banks, banded rather than washed: the sky has to keep its own colour behind
+  // them, or every shot becomes one flat lavender panel.
   if (h > 0.01) {
     vec2 cuv = dir.xz / (h + 0.42) * 2.2;
     float bank = sin(cuv.x * 0.75 + 1.1) * sin(cuv.y * 0.95 - 0.5)
       + 0.6 * sin(cuv.x * 1.7 - 2.1) * sin(cuv.y * 2.1 + 0.9)
       + 0.32 * sin(cuv.x * 3.5 + 0.3) * sin(cuv.y * 4.2 - 1.7);
-    float cloud = smoothstep(0.22, 0.85, bank) * smoothstep(0.01, 0.18, h)
-      * (1.0 - smoothstep(0.5, 0.95, h));
-    col = mix(col, vec3(0.98, 0.9, 1.0), cloud * 0.5);
+    float cloud = smoothstep(0.4, 0.95, bank) * smoothstep(0.01, 0.18, h)
+      * (1.0 - smoothstep(0.62, 0.98, h));
+    col = mix(col, vec3(1.0, 0.93, 1.0), cloud * 0.42);
   }
-  // Procedural star field: only in the upper sky, deterministic from direction.
-  if (h > 0.04) {
-    vec3 sd = dir * 72.0;
+  // A procedural star field: only in the upper sky, deterministic from the direction, so stars sit
+  // still in the sky and twinkle as the clock runs. Dense enough to read through a vent in a roof.
+  if (h > 0.02) {
+    vec3 sd = dir * 64.0;
     vec3 cell = floor(sd);
     float n = fract(sin(dot(cell, vec3(12.9898, 78.233, 45.164))) * 43758.5453);
-    if (n > 0.978) {
+    if (n > 0.93) {
       vec3 f = fract(sd) - 0.5;
       float d = length(f.xy);
-      float twinkle = 0.75 + 0.25 * sin(uTime * 2.0 + n * 40.0);
-      float star = smoothstep(0.16, 0.0, d) * (n - 0.978) * 34.0 * twinkle;
-      col += vec3(1.0, 0.96, 1.0) * star;
+      float twinkle = 0.7 + 0.3 * sin(uTime * 2.4 + n * 57.0);
+      float star = smoothstep(0.3, 0.0, d) * (n - 0.93) * 26.0 * twinkle;
+      col += vec3(1.0, 0.97, 1.0) * min(star, 1.6);
     }
   }
   gl_FragColor = vec4(col * uDim, 1.0);
@@ -324,7 +326,9 @@ export class Renderer {
     this.dir = [0, 0, -1];
     this.time = 0;
     this.aspect = canvas.width / Math.max(1, canvas.height);
-    this.fog = [0.93, 0.76, 0.6];
+    this.fog = [0.8, 0.6, 0.92];
+    // High and behind the poster's left shoulder: the moon-glow sits above the keep instead of
+    // buried in the horizon, so no shot gets a second, hotter key light along the rim.
     this.sun = this.normalize([-0.42, 0.62, -0.66]);
 
     // Reused every frame: uploading the light arrays should not allocate.
@@ -538,9 +542,9 @@ export class Renderer {
     const lights = scene.lights || [];
 
     gl.depthMask(true);
-    // Under rock the frame clears to nearly black, so a gap in the tunnel walls never shows a
-    // sunny sky through what is meant to be solid stone.
-    gl.clearColor(cave ? 0.08 : 0.55, cave ? 0.06 : 0.4, cave ? 0.1 : 0.7, 1);
+    // Under rock the frame clears to a low violet, so a gap in the tunnel walls never shows the
+    // bright surface sky through what is meant to be solid stone.
+    gl.clearColor(cave ? 0.14 : 0.55, cave ? 0.1 : 0.4, cave ? 0.22 : 0.7, 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
     this.drawSky(scene.atmosphere || {}, cave);
@@ -568,10 +572,10 @@ export class Renderer {
     gl.uniform3fv(this.uniform(this.sky, 'uNadir'), atmosphere.nadir || [0.065, 0.045, 0.1]);
     gl.uniform1f(this.uniform(this.sky, 'uSunGlow'), atmosphere.sunGlow ?? 1);
     gl.uniform1f(this.uniform(this.sky, 'uTime'), this.time);
-    // Underground the sky is only ever seen through a crack, so it is dimmed hard enough that the
-    // tunnel stays a tunnel; the faint purple keeps those gaps from reading as dead black.
-    gl.uniform1f(this.uniform(this.sky, 'uDim'), cave ? 0.1 : 1);
-    this.fog = atmosphere.fog || [0.93, 0.76, 0.6];
+    // Underground the sky is only ever seen through the vent torn in the roof, and the whole point
+    // of that vent is that the purple starlight is still bright when it reaches the floor.
+    gl.uniform1f(this.uniform(this.sky, 'uDim'), cave ? 0.9 : 1);
+    this.fog = atmosphere.fog || [0.8, 0.6, 0.92];
 
     const pos = this.attrs.sky.pos;
     if (pos >= 0) {
@@ -650,7 +654,7 @@ export class Renderer {
     gl.uniform1f(this.uniform(this.voxel, 'uFogNear'), cave ? 4 : 46);
     gl.uniform1f(this.uniform(this.voxel, 'uFogFar'), cave ? 19 : 165);
     gl.uniform1f(this.uniform(this.voxel, 'uTime'), this.time);
-    gl.uniform1f(this.uniform(this.voxel, 'uAmbient'), cave ? 0.45 : 1);
+    gl.uniform1f(this.uniform(this.voxel, 'uAmbient'), cave ? 0.4 : 1);
     this.uploadLights(lights);
 
     for (const chunk of this.chunks.values()) {
@@ -766,14 +770,17 @@ export class Renderer {
     gl.useProgram(this.sprite);
     gl.uniform1i(this.uniform(this.sprite, 'uTex'), 0);
 
-    if (scene.beam) this.drawBeam(scene.beam, scene.time || 0);
+    if (scene.beam) this.drawBeam(scene.beam, scene.time || 0, [1.0, 0.64, 0.22]);
+    // The mine's vent: the same light column as the beacon, in sky violet and far weaker, so it
+    // reads as starlight spilling down the shaft rather than as a second objective.
+    if (scene.shaft) this.drawBeam(scene.shaft, scene.time || 0, [0.74, 0.54, 1.0]);
     if (scene.clouds && scene.clouds.length > 0) this.drawClouds(scene.clouds);
 
     gl.disable(gl.BLEND);
     gl.depthMask(true);
   }
 
-  drawBeam(beam, time) {
+  drawBeam(beam, time, tint) {
     const gl = this.gl;
     const a = this.attrs.sprite;
     gl.enable(gl.BLEND);
@@ -781,15 +788,16 @@ export class Renderer {
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
     gl.depthMask(false);
 
+    const width = beam.width ?? 1;
     modelMatrix(
       this.model,
       beam.x + 0.5, beam.y + 0.5, beam.z + 0.5,
-      1, beam.height, 1,
+      width, beam.height, width,
       0, time * 0.16, 0,
     );
     multiply(this.mvp, this.vp, this.model);
     gl.uniformMatrix4fv(this.uniform(this.sprite, 'uMVP'), false, this.mvp);
-    gl.uniform3f(this.uniform(this.sprite, 'uTint'), 1.0, 0.64, 0.22);
+    gl.uniform3fv(this.uniform(this.sprite, 'uTint'), tint);
     gl.uniform1f(this.uniform(this.sprite, 'uAlpha'), beam.alpha ?? 0.85);
 
     gl.activeTexture(gl.TEXTURE0);

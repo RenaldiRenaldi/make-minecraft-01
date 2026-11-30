@@ -684,8 +684,9 @@ export class Game {
   updateTitleCamera() {
     const t = this.titleTime * 0.05;
     const home = ISLES.home;
-    // South-west of the keep, high enough that the purple sky fills the top of the poster and the
-    // whole island — tree, house, pig and broken rim — sits big on the right of the frame.
+    // South-west of the keep and a little above it: close enough that the tree, the house, the pig
+    // and the broken rim fill the right of the poster at full size, low enough that the purple sky
+    // and its stars own the top of the frame behind the name.
     const eye = [
       home.x - 13 + Math.cos(t) * 2.4,
       36 + Math.sin(t * 0.7) * 0.8,
@@ -823,6 +824,9 @@ export class Game {
     const lights = [];
 
     if (cave) {
+      // A staged shot can ask for one extra light of its own — the mine's vent — and it goes in
+      // first so the shader's fixed budget can never drop it.
+      if (this.shotLight) lights.push(this.shotLight);
       for (const torch of this.world.torchesNear(eye)) {
         cubes.push({
           x: torch.x, y: torch.y, z: torch.z, id: ID.TORCH,
@@ -858,12 +862,13 @@ export class Game {
       time: this.titleTime,
       atmosphere: air,
       cave,
-      // Four is the shader's fixed light count; the nearest torches are already first.
-      lights: lights.slice(0, 4),
+      // Five is the shader's fixed light count; the nearest torches are already first.
+      lights: lights.slice(0, 5),
       cubes,
       warnings,
       highlight: this.mode === 'play' && this.hit ? this.hit : null,
       beam,
+      shaft: this.shotShaft || null,
       clouds: this.clouds,
     });
   }

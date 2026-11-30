@@ -139,6 +139,7 @@ const SHOTS = {
     ];
     for (const piece of pieces) game.world.set(piece.x, piece.y, piece.z, piece.id);
     game.debugFall(pieces);
+    // Chunks read at thumbnail size, not only on a 1280px display.
     for (const cube of game.crumble.blocks) cube.scale = 1.3;
     game.debugWarn([[34, 34], [34, 33], [33, 35], [34, 31], [33, 31], [34, 35], [34, 34], [34, 30]]
       .map(([x, z]) => ({ x, y: top, z })), 1);
@@ -156,6 +157,37 @@ const SHOTS = {
     // zombie against the right, with open air between them so neither blocks the other.
     game.setMiner(31.6, 29.55, Math.atan2(px - 31.6, pz - 29.55));
     game.setZombie(31.5, 31.35, Math.atan2(px - 31.5, pz - 31.35));
+
+    // The roof has given way. The island the keep stands on has been bitten right through above the
+    // gold face, so the bright purple starry sky is open to the tunnel and a shaft of it falls on
+    // the miner. The vent reaches past the tunnel's east wall, which puts real sky — not another
+    // rock face — at the top of the frame: everything from the roof up to the turf is gone.
+    const home = ISLES.home;
+    const roofY = game.world.mine.roof;
+    // A solid core first: everything above the gold face, from just in front of the camera past the
+    // tunnel's east end, so the opening is wide enough to be the sky rather than a slot. The camera's
+    // own column is left alone, which keeps the frame in cave light instead of switching to day.
+    for (let x = 29; x <= 37; x += 1) {
+      for (let z = 28; z <= 32; z += 1) {
+        for (let y = roofY; y <= home.top + 2; y += 1) game.world.set(x, y, z, ID.AIR);
+      }
+    }
+    // Then a ragged fringe, stepped down and bitten by two cheap sines, so the tear reads as torn
+    // rock instead of a cut rectangle.
+    for (let x = 29; x <= 39; x += 1) {
+      for (let z = 26; z <= 34; z += 1) {
+        if (x >= 29 && x <= 37 && z >= 28 && z <= 32) continue;
+        const notch = Math.sin(x * 2.1 + z * 1.3) * 0.8 + Math.sin(z * 3.1 - x * 0.7) * 0.6;
+        if (notch < 0.2) continue;
+        const top = home.top + 1 - Math.round(notch * 1.3);
+        for (let y = roofY; y <= top; y += 1) game.world.set(x, y, z, ID.AIR);
+      }
+    }
+    // One violet column down the shaft and one violet light at its foot: starlight, not a second
+    // beacon, so it stays dimmer and colder than the beam outside.
+    game.shotShaft = { x: 32.4, y: game.world.mine.floor, z: 30.4, height: 7.6, width: 0.62, alpha: 0.45 };
+    game.shotLight = { x: 32.4, y: 24.2, z: 30.4, range: 9.5, color: [0.52, 0.36, 0.95] };
+
     // The island overhead is still crumbling, and the HUD keeps telling that story down here.
     game.shock(72, 6, [{ x: px, z: pz, r: 3 }]);
     game.embers = 2;
@@ -167,28 +199,26 @@ const SHOTS = {
     game.crumble.front = [];
     game.crumble.warnings.clear();
 
-    // The keep above is still giving way: bright molten cracks on the tunnel roof and three chunks
-    // of stone caught mid-fall in the open air, so the twist reads even underground. Stone-coloured,
-    // so the cave-in reads as the rock itself rather than as more of the gold seam.
-    const roofY = game.world.mine.roof;
-    game.debugWarn([
-      { x: 31, y: roofY, z: 30 },
-      { x: 32, y: roofY, z: 29 },
-      { x: 33, y: roofY, z: 31 },
-      { x: 30, y: roofY, z: 30 },
-    ], 1);
+    // The keep above is still giving way: molten cracks around the lip of the vent and three chunks
+    // of stone and dirt caught mid-fall in the open air, so the twist reads even underground.
+    const lip = [];
+    for (const [x, z] of [[29, 28], [29, 30], [29, 32], [31, 25], [34, 25], [36, 25], [38, 30], [33, 35]]) {
+      if (game.world.get(x, roofY, z) !== ID.AIR) lip.push({ x, y: roofY, z });
+    }
+    game.debugWarn(lip.slice(0, 4), 1);
+    // Both chunks fall at the rim, out of the middle of the vent, so the purple stays in the frame.
     game.debugFall([
-      { x: 33, y: roofY - 0.5, z: 29.5, id: ID.STONE },
-      { x: 33, y: roofY - 1.2, z: 30.6, id: ID.STONE },
-      { x: 32, y: roofY - 2.0, z: 31.0, id: ID.STONE },
+      { x: 31.2, y: 24.2, z: 29.2, id: ID.STONE },
+      { x: 35.4, y: 23.2, z: 31.8, id: ID.STONE },
+      { x: 33.4, y: 21.6, z: 28.7, id: ID.DIRT },
     ]);
+    // Chunks read at thumbnail size, not only on a 1280px display.
     for (const cube of game.crumble.blocks) cube.scale = 1.3;
 
-
-    // Square on to the seam, then drive the pickaxe into its middle. The head tilts up a little so
-    // the cracked roof and its falling rock are in frame above the figures.
+    // Square on to the seam, then drive the pickaxe into its middle. The head tilts up so the torn
+    // roof and its falling rock stay in frame above the figures, with the shaft between them.
     facePoint(game.player, [seam.x + 0.5, seam.y + 0.5, seam.z + 0.5]);
-    game.player.pitch += 0.1;
+    game.player.pitch += 0.22;
     game.hit = { x: seam.x, y: seam.y, z: seam.z, id: ID.GOLD, normal: [-1, 0, 0] };
     game.mining = { key: keyOf(seam.x, seam.y, seam.z), progress: 0.84, stage: 3, id: ID.GOLD, cooldown: 0 };
     game.spawnDebris(seam.x, seam.y + 0.5, seam.z, ID.GOLD, 10, false);
@@ -320,6 +350,7 @@ const SHOTS = {
     // Every cell was checked to be open air from this eye before it went in, so nothing is spawned
     // inside the rock and no terrain has to be carved away to make room for a falling block.
     game.debugFall(fall);
+    // Bigger than life for the hero frame: the falling chunks have to read from across the island.
     for (const cube of game.crumble.blocks) cube.scale = 1.4;
     game.spawnDebris(biteX, home.top - 0.5, biteZ, ID.DIRT, 9, false);
     for (const p of game.particles) {

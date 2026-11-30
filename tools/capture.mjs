@@ -226,6 +226,19 @@ for (const shot of wanted) {
   if (failure) throw new Error(`${stage}: staging failed — ${failure}`);
 
   await waitFor('Boolean(window.__shotReady)', `${stage}: window.__shotReady`);
+  if (stage === 'end') {
+    const victory = await evaluate(`(() => {
+      const g = window.__game;
+      return { mode: g.mode, win: g.outcome?.win, reason: g.outcome?.reason,
+        embers: g.embers, distance: g.beaconDistance(),
+        card: !document.getElementById('screen-end').classList.contains('hidden') };
+    })()`);
+    if (victory.mode !== 'end' || !victory.win || victory.reason !== 'beacon'
+      || victory.embers !== 3 || victory.distance >= 5 || !victory.card) {
+      throw new Error(`end: expected a live beacon victory, got ${JSON.stringify(victory)}`);
+    }
+    console.log(`verified live victory: ${JSON.stringify(victory)}`);
+  }
   // The handshake fires after the staged render; two more animation frames let the browser
   // composite the frame the GPU just finished before the capture reads it back.
   await evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))');

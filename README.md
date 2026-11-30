@@ -73,8 +73,8 @@ plain ES modules plus hand-written WebGL under `game/`, with the interface in DO
 | The title screen | The burning miner at the gold face |
 | --- | --- |
 | ![title](screenshots/1-title.jpg) | ![mine](screenshots/2-mine.jpg) |
-| **First look at the keep** | **The keep fell** |
-| ![start](screenshots/3-start.jpg) | ![lose](screenshots/4-end.jpg) |
+| **First look at the keep** | **Keep saved — dawn at the beacon** |
+| ![start](screenshots/3-start.jpg) | ![win](screenshots/4-end.jpg) |
 
 ## Design notes
 

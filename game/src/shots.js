@@ -1,10 +1,9 @@
 // Screenshot staging. A stage poses the live run — real player, HUD, crumble warnings and falling
 // blocks — then freezes the clock so the capture is stable: `?shot=title` is the poster over the
 // keep, `mine` the hero action frame at the underground gold face, `start` the first look at the
-// breaking island, and `end` the lose card once the last turf has gone.
+// breaking island, and `end` the win card at the charged beacon plaza.
 
 import { ID, ISLES } from './config.js';
-import { SKY_DUSK } from './atmosphere.js';
 import { keyOf, raycast } from './world.js';
 import { lookAt, mat4, multiply, perspective } from './math3d.js';
 
@@ -397,135 +396,34 @@ const SHOTS = {
   },
 
   end(game) {
-    // The keep fell: integrity at zero, the end card reads the consequence. The run is finished
-    // before the frame is dressed, so the card's numbers stay the run's own.
-    game.shock(0, 2, []);
-    game.embers = 0;
+    // A real arrival at the beacon plaza: keep the surviving crust and the run's own stats,
+    // carry all three embers, then use the same interaction as E in an ordinary playthrough.
+    game.shock(68, 5, [{ x: ISLES.home.x, z: ISLES.home.z, r: 5 }]);
+    game.embers = 3;
     game.time = 97;
     game.repaired = 18;
-    game.crumble.collapsed = 60;
-    game.finish(false, 'collapse');
-
-    const world = game.world;
-    const home = ISLES.home;
-
-    // The tree went with the turf it stood on. Left behind, its trunk ended in mid-air and read as a
-    // bug, so the end frame has no tree at all.
-    for (let x = 28; x <= 38; x += 1) {
-      for (let z = 24; z <= 34; z += 1) {
-        for (let y = home.top; y <= home.top + 8; y += 1) {
-          const id = world.get(x, y, z);
-          if (id === ID.BARK || id === ID.LEAF) world.set(x, y, z, ID.AIR);
-        }
-      }
-    }
-
-    // The half of the keep still standing: a ragged crescent of turf in the north-west and the
-    // house's own headland, with the soil under both put back so nothing floats over the void.
-    const survives = (x, z) => {
-      const wobble = Math.sin(x * 1.7 + 1.3) * 1.7 + Math.sin(z * 2.1 - 0.4) * 1.5;
-      if (x + z < home.x + home.z + 4.2 + wobble) return true;
-      return Math.hypot(x - 29.5, z - 34.2) < 3.3;
-    };
-    for (const cell of world.crustCells) {
-      if (cell.isle !== 'home') continue;
-      const { x, z } = cell;
-      const top = cell.y;
-      if (!survives(x, z) || world.get(x, top, z) !== ID.AIR) continue;
-      const mossy = Math.sin(x * 0.9 + z * 1.7) > 0.4;
-      game.debugBlock(x, top, z, mossy ? ID.MOSS : ID.GRASS);
-      if (world.get(x, top - 1, z) === ID.AIR) game.debugBlock(x, top - 1, z, ID.DIRT);
-      if (world.get(x, top - 2, z) === ID.AIR) game.debugBlock(x, top - 2, z, ID.STONE);
-    }
-
-    // The middle isle gets its garden back so the embers keep their glow: the landmark the eye
-    // follows out across the void.
-    for (const cell of world.crustCells) {
-      if (cell.isle !== 'middle') continue;
-      if (world.get(cell.x, cell.y, cell.z) === ID.AIR) game.debugBlock(cell.x, cell.y, cell.z, ID.GRASS);
-      if (world.get(cell.x, cell.y - 1, cell.z) === ID.AIR) game.debugBlock(cell.x, cell.y - 1, cell.z, ID.DIRT);
-    }
-
-    // A watchtower on its own floating rock, out over the void on the left: a second structure, a
-    // silhouette with depth, and a light of its own so the empty side of the frame has a subject.
-    const rockX = 40;
-    const rockZ = 3;
-    const rockY = 30;
-    for (let x = rockX - 4; x <= rockX + 4; x += 1) {
-      for (let z = rockZ - 4; z <= rockZ + 4; z += 1) {
-        const spread = Math.hypot(x - rockX, z - rockZ);
-        const rim = 2.7 + Math.sin(x * 2.3 + z * 1.7) * 0.5;
-        if (spread > rim) continue;
-        game.debugBlock(x, rockY, z, spread > rim - 0.9 ? ID.MOSS : ID.GRASS);
-        const depth = 1 + Math.round((1 - spread / rim) * 3.2);
-        for (let dy = 1; dy <= depth; dy += 1) {
-          game.debugBlock(x, rockY - dy, z, dy === depth ? ID.DEEP : ID.STONE);
-        }
-      }
-    }
-    // The tower: a banded slate shaft with a doorway and a window facing the keep, a watch floor on
-    // top and four merlons around it, one of them fallen. The ember burns in the middle of them.
-    for (let y = rockY + 1; y <= rockY + 6; y += 1) {
-      const band = (y - rockY) % 3 === 0;
-      for (let dx = -1; dx <= 1; dx += 1) {
-        for (let dz = -1; dz <= 1; dz += 1) {
-          if (Math.abs(dx) !== 1 && Math.abs(dz) !== 1) continue;
-          game.debugBlock(rockX + dx, y, rockZ + dz, band ? ID.PALE : ID.BASALT);
-        }
-      }
-    }
-    for (let dx = -1; dx <= 1; dx += 1) {
-      for (let dz = -1; dz <= 1; dz += 1) game.debugBlock(rockX + dx, rockY + 7, rockZ + dz, ID.STONE);
-    }
-    for (const [dx, dz] of [[1, -1], [-1, 1], [1, 1]]) {
-      game.debugBlock(rockX + dx, rockY + 8, rockZ + dz, ID.PALE);
-    }
-    game.debugBlock(rockX, rockY + 8, rockZ, ID.EMBER);
-    game.debugBlock(rockX, rockY + 1, rockZ + 1, ID.AIR);
-    game.debugBlock(rockX, rockY + 2, rockZ + 1, ID.AIR);
-    game.debugBlock(rockX + 1, rockY + 4, rockZ, ID.AIR);
-
-    // A far sky rock, no bigger than a sail on the horizon, so the left of the frame has depth.
-    for (let x = 52; x <= 60; x += 1) {
-      for (let z = 0; z <= 8; z += 1) {
-        const spread = Math.hypot(x - 56, z - 4);
-        const rim = 1.7 + Math.sin(x * 1.9 - z * 2.2) * 0.4;
-        if (spread > rim) continue;
-        game.debugBlock(x, 40, z, spread > rim - 0.7 ? ID.MOSS : ID.GRASS);
-        for (let dy = 1; dy <= 1 + Math.round((1 - spread / rim) * 2.2); dy += 1) {
-          game.debugBlock(x, 40 - dy, z, dy === 1 ? ID.STONE : ID.DEEP);
-        }
-      }
-    }
-
-    // The rim is still giving way: molten cracks on the blocks the camera sees, and turf tumbling
-    // into the void under them.
-    const cracks = [
-      { x: 25, y: home.top, z: 27 },
-      { x: 26, y: home.top, z: 26 },
-      { x: 24, y: home.top, z: 28 },
-      { x: 27, y: home.top, z: 25 },
-    ].filter((cell) => world.get(cell.x, cell.y, cell.z) !== ID.AIR);
-    game.debugWarn(cracks, 1);
-    // The pieces the fall is still shaking loose, out over the void under the near rim.
-    game.debugFall([
-      { x: 31, y: 22.8, z: 29, id: ID.GRASS },
-      { x: 32, y: 20.6, z: 30.5, id: ID.DIRT },
-      { x: 30, y: 18.4, z: 28.5, id: ID.MOSS },
-      { x: 34, y: 21.8, z: 33, id: ID.STONE },
-      { x: 36.5, y: 24.6, z: 6, id: ID.STONE },
-    ]);
-    for (const cube of game.crumble.blocks) cube.scale = 1.2;
-
-    // Small and already leaving, so the pig is a detail on the turf rather than the subject.
-    game.setPig(31, 27, 2.35);
-
-    // High over the north-west rim, looking down the island at the house, the middle isle and the
-    // beacon, with the void and the watchtower rock owning the left of the frame.
-    game.teleport(12, 10.5, 1.92, -0.31, 33.92);
+    game.slot = 7;
+    const beacon = game.world.beacon;
+    game.teleport(beacon.x + 0.5, beacon.z + 4.5, 0, 0, ISLES.beacon.top + 1);
+    facePoint(game.player, [beacon.x + 0.5, beacon.y + 0.5, beacon.z + 0.5]);
+    // Low, close and looking upward, with the core and its charged beam on the open right.
+    // The home keep is behind the player: this cannot repeat the title's island silhouette.
+    game.player.yaw -= 0.56;
+    game.player.pitch = 0.24;
     game.crumble.front = [];
-    game.shotSky = { ...SKY_DUSK };
-    game.shotMoon = moonBehind(game.player.lookDir(), 0.45, 0.58);
+    game.crumble.warnings.clear();
+    game.tryBeacon();
+
+    // Another dawn, earned by the win. The existing moon, nebula and meteors are still rendered
+    // by the live sky shader, through a honey/rose gradient instead of the title's violet dusk.
+    game.shotSky = {
+      zenith: [0.75, 0.49, 0.37],
+      horizon: [1.0, 0.81, 0.46],
+      nadir: [0.36, 0.22, 0.32],
+      fog: [0.92, 0.70, 0.44],
+      sunGlow: 1.0,
+    };
+    game.shotMoon = moonBehind(game.player.lookDir(), 0.67, 0.67);
     game.syncHud();
   },
 };

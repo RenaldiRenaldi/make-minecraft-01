@@ -706,6 +706,7 @@ export class Hud {
    */
   showEnd(result) {
     this.setHudVisible(false);
+    if (this.el.end) this.el.end.classList.toggle('screen--win', result.win);
     if (this.el.end) this.el.end.classList.remove('hidden');
     if (this.el.pause) this.el.pause.classList.add('hidden');
     this.prompt(null);
@@ -719,7 +720,7 @@ export class Hud {
       this.el.endKicker.textContent = result.win ? 'Beacon lit' : fell ? 'You fell' : 'Keep lost';
     }
     if (this.el.endTitle) {
-      this.el.endTitle.textContent = result.win ? 'The sky answers' : 'The keep fell';
+      this.el.endTitle.textContent = result.win ? 'Keep saved' : 'The keep fell';
     }
     if (this.el.endText) {
       this.el.endText.textContent = result.win

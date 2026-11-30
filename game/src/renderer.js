@@ -98,10 +98,15 @@ void main() {
 }`;
 
 const SKY_FS = `
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
 precision mediump float;
+#endif
 uniform mat4 uInvVP;
 uniform vec3 uCamPos;
 uniform vec3 uSunDir;
+uniform vec3 uMoonDir;
 uniform vec3 uZenith;
 uniform vec3 uHorizon;
 uniform vec3 uNadir;
@@ -109,43 +114,146 @@ uniform float uSunGlow;
 uniform float uDim;
 uniform float uTime;
 varying vec2 vNdc;
+
+// Value noise, enough for wisps and moon maria without a texture lookup.
+float hash21(vec2 p) {
+  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+}
+float hash31(vec3 p) {
+  return fract(sin(dot(p, vec3(12.9898, 78.233, 45.164))) * 43758.5453);
+}
+float noise2(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  float a = hash21(i);
+  float b = hash21(i + vec2(1.0, 0.0));
+  float c = hash21(i + vec2(0.0, 1.0));
+  float d = hash21(i + vec2(1.0, 1.0));
+  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+float fbm2(vec2 p) {
+  float sum = noise2(p) * 0.55;
+  sum += noise2(p * 2.11 + vec2(11.3, -4.7)) * 0.28;
+  sum += noise2(p * 4.31 - vec2(6.1, 2.9)) * 0.17;
+  return sum;
+}
+
+// Distance from a point to a meteor's trail in the sky plane, brightest at its head.
+float meteor(vec2 p, vec2 a, vec2 b, float width) {
+  vec2 ab = b - a;
+  float t = clamp(dot(p - a, ab) / max(dot(ab, ab), 0.00001), 0.0, 1.0);
+  float d = length(p - a - ab * t);
+  float line = 1.0 - smoothstep(0.0, width * (0.3 + 0.7 * t), d);
+  float head = 1.0 - smoothstep(0.0, 0.009, length(p - b));
+  return line * pow(t, 2.3) + head * 0.4;
+}
+
 void main() {
   vec4 p = uInvVP * vec4(vNdc, 1.0, 1.0);
   vec3 dir = normalize(p.xyz / p.w - uCamPos);
   float h = dir.y;
-  vec3 col;
-  if (h >= 0.0) {
-    col = mix(uHorizon, uZenith, pow(smoothstep(0.0, 0.72, h), 0.72));
-  } else {
-    col = mix(uHorizon * 0.88, uNadir, pow(smoothstep(0.0, 0.5, -h), 0.7));
-  }
+
+  // Three stops, not two: deep purple overhead, a magenta band through the middle, and warm dusk
+  // light lying on the horizon, so the sky is a dusk rather than one flat lavender wash.
+  vec3 warm = vec3(uHorizon.r, uHorizon.g * 0.92 + 0.05, uHorizon.b * 0.62);
+  vec3 pink = mix(uHorizon, uZenith, 0.32);
+  vec3 up = mix(warm, pink, smoothstep(0.0, 0.16, max(h, 0.0)));
+  up = mix(up, uZenith, smoothstep(0.12, 0.78, max(h, 0.0)));
+  vec3 down = mix(warm * 0.78, uNadir, pow(smoothstep(0.0, 0.6, max(-h, 0.0)), 0.75));
+  // The horizon is a soft seam, not a ruled line: the two halves cross over a few degrees.
+  vec3 col = mix(up, down, 1.0 - smoothstep(-0.05, 0.02, h));
   float sun = max(dot(dir, uSunDir), 0.0);
-  col += vec3(0.85, 0.72, 1.0) * pow(sun, 10.0) * 0.6 * uSunGlow;
-  col += vec3(1.0, 0.98, 1.0) * pow(sun, 240.0) * 1.6 * uSunGlow;
-  // Soft violet cloud banks, banded rather than washed: the sky has to keep its own colour behind
-  // them, or every shot becomes one flat lavender panel.
-  if (h > 0.01) {
-    vec2 cuv = dir.xz / (h + 0.42) * 2.2;
-    float bank = sin(cuv.x * 0.75 + 1.1) * sin(cuv.y * 0.95 - 0.5)
-      + 0.6 * sin(cuv.x * 1.7 - 2.1) * sin(cuv.y * 2.1 + 0.9)
-      + 0.32 * sin(cuv.x * 3.5 + 0.3) * sin(cuv.y * 4.2 - 1.7);
-    float cloud = smoothstep(0.4, 0.95, bank) * smoothstep(0.01, 0.18, h)
-      * (1.0 - smoothstep(0.62, 0.98, h));
-    col = mix(col, vec3(1.0, 0.93, 1.0), cloud * 0.42);
+  col += vec3(0.8, 0.68, 1.0) * pow(sun, 12.0) * 0.3 * uSunGlow;
+
+  vec3 moonDir = normalize(uMoonDir);
+  vec3 tanA = normalize(cross(moonDir, vec3(0.0, 1.0, 0.0)));
+  vec3 tanB = cross(moonDir, tanA);
+  float md = dot(dir, moonDir);
+
+  // A nebula of two noise scales: soft pink and violet wisps with a blue edge, kept high in the
+  // sky and faint enough that the purple still owns the frame.
+  if (h > 0.015) {
+    vec2 q = dir.xz / (h + 0.62) * 2.2;
+    float wash = fbm2(q * 1.28 + vec2(2.7, -1.4));
+    float detail = fbm2(q * 2.8 - vec2(7.2, 3.5));
+    float band = smoothstep(0.015, 0.22, h) * (1.0 - 0.65 * smoothstep(0.55, 0.95, h));
+    float veil = smoothstep(0.48, 0.7, wash) * (1.0 - smoothstep(0.8, 0.93, wash));
+    float curl = sin(q.x * 1.1 + (wash - 0.5) * 5.8 + sin(q.y * 1.05 + detail * 2.0) * 1.1);
+    float thread = 1.0 - smoothstep(0.05, 0.26, abs(curl + (detail - 0.5) * 0.6));
+    float neb = max(veil * 0.68, thread * smoothstep(0.4, 0.66, wash) * 0.72) * band;
+    float hue = smoothstep(0.28, 0.74, detail);
+    vec3 cloud = mix(vec3(0.62, 0.28, 1.0), vec3(1.0, 0.34, 0.68), hue);
+    float cool = smoothstep(0.4, 0.7, fbm2(q * 0.92 + vec2(4.0, 9.0)));
+    cloud = mix(cloud, vec3(0.3, 0.49, 1.0), cool * (0.55 + 0.2 * (1.0 - hue)));
+    float filament = thread * smoothstep(0.45, 0.68, detail) * band;
+    col = mix(col, cloud, neb * 0.88);
+    col += vec3(0.08, 0.03, 0.18) * filament * 0.22;
   }
-  // A procedural star field: only in the upper sky, deterministic from the direction, so stars sit
-  // still in the sky and twinkle as the clock runs. Dense enough to read through a vent in a roof.
-  if (h > 0.02) {
-    vec3 sd = dir * 64.0;
-    vec3 cell = floor(sd);
-    float n = fract(sin(dot(cell, vec3(12.9898, 78.233, 45.164))) * 43758.5453);
-    if (n > 0.93) {
-      vec3 f = fract(sd) - 0.5;
-      float d = length(f.xy);
-      float twinkle = 0.7 + 0.3 * sin(uTime * 2.4 + n * 57.0);
-      float star = smoothstep(0.3, 0.0, d) * (n - 0.93) * 26.0 * twinkle;
-      col += vec3(1.0, 0.97, 1.0) * min(star, 1.6);
+
+  // Stars in three sizes: fine dust, a middle layer, and a few bright ones with a halo and faint
+  // cross spikes, each deterministic from its cell so they sit still and only twinkle.
+  if (h > 0.015) {
+    float starFade = smoothstep(0.015, 0.16, h) * (1.0 - 0.2 * smoothstep(0.75, 1.0, h));
+    vec3 s1 = dir * 205.0;
+    float n1 = hash31(floor(s1));
+    if (n1 > 0.935) {
+      vec3 f = fract(s1) - 0.5;
+      float tw = 0.7 + 0.3 * sin(uTime * 2.1 + n1 * 81.0);
+      col += vec3(0.86, 0.9, 1.0) * (1.0 - smoothstep(0.02, 0.3, length(f)))
+        * (n1 - 0.935) * 11.0 * tw * starFade;
     }
+    vec3 s2 = dir * 78.0;
+    vec3 c2 = floor(s2);
+    float n2 = hash31(c2 + 4.1);
+    if (n2 > 0.9) {
+      vec3 f = fract(s2) - 0.5;
+      float tw = 0.65 + 0.35 * sin(uTime * 1.6 + n2 * 57.0);
+      vec3 tint = mix(vec3(1.0, 0.96, 0.9), vec3(0.78, 0.86, 1.0), hash31(c2 + 9.7));
+      col += tint * (1.0 - smoothstep(0.0, 0.24, length(f))) * (n2 - 0.9) * 16.0 * tw * starFade;
+    }
+    vec3 s3 = dir * 24.0;
+    vec3 c3 = floor(s3);
+    float n3 = hash31(c3 + 3.7);
+    if (n3 > 0.965) {
+      vec3 f = fract(s3) - 0.5;
+      float d3 = length(f);
+      float tw = 0.72 + 0.28 * sin(uTime * 1.3 + n3 * 133.0);
+      float core = 1.0 - smoothstep(0.0, 0.14, d3);
+      float halo = exp(-d3 * 14.0) * 0.58;
+      float spikes = max(0.0, 1.0 - abs(f.x) * 60.0) * max(0.0, 1.0 - abs(f.y) * 14.0)
+        + max(0.0, 1.0 - abs(f.y) * 60.0) * max(0.0, 1.0 - abs(f.x) * 14.0);
+      vec3 tint = mix(vec3(1.0, 0.93, 0.82), vec3(0.76, 0.86, 1.0), hash31(c3 + 1.3));
+      col += tint * (core * 1.7 + halo + spikes * 0.42) * tw * starFade;
+    }
+  }
+
+  // Shooting stars: three thin tapered trails laid out in the sky plane around the moon, so they
+  // always cross the frame the moon is in.
+  if (md > 0.25) {
+    vec2 sp = vec2(dot(dir, tanA), dot(dir, tanB)) / md;
+    float m1 = meteor(sp, vec2(-0.62, 0.34), vec2(-0.08, 0.19), 0.0055);
+    float m2 = meteor(sp, vec2(0.2, 0.62), vec2(0.46, 0.3), 0.0048);
+    float m3 = meteor(sp, vec2(-0.3, -0.4), vec2(0.14, -0.27), 0.0042);
+    col += vec3(1.0, 0.91, 0.94) * (m1 + m2 + m3) * 1.1;
+  }
+
+  // The moon last, over stars and nebula: a big full disc with a soft violet halo, a lit face that
+  // falls away towards the limb, and a few darker maria so it is not a flat white circle.
+  float radius = 0.112;
+  float cosR = cos(radius);
+  col += vec3(0.62, 0.48, 1.0) * (pow(max(md, 0.0), 12.0) * 0.22
+    + pow(max(md, 0.0), 48.0) * 0.38 + pow(max(md, 0.0), 150.0) * 0.35);
+  if (md > cosR - 0.02) {
+    vec2 muv = vec2(dot(dir, tanA), dot(dir, tanB)) / sin(radius);
+    float disc = smoothstep(cosR - 0.0007, cosR + 0.0005, md);
+    float maria = fbm2(muv * 1.9 + vec2(3.3, -2.1));
+    float grain = fbm2(muv * 6.0 + vec2(8.0, 4.0));
+    vec3 face = mix(vec3(1.0, 0.95, 0.85), vec3(0.7, 0.63, 0.77), smoothstep(0.44, 0.72, maria) * 0.8);
+    face *= 0.88 + 0.18 * grain;
+    face *= 1.0 - 0.26 * dot(muv, muv);
+    col = mix(col, face, disc);
+    col += vec3(1.0, 0.93, 0.82) * disc * 0.1;
   }
   gl_FragColor = vec4(col * uDim, 1.0);
 }`;
@@ -327,9 +435,13 @@ export class Renderer {
     this.time = 0;
     this.aspect = canvas.width / Math.max(1, canvas.height);
     this.fog = [0.8, 0.6, 0.92];
-    // High and behind the poster's left shoulder: the moon-glow sits above the keep instead of
+    // High and behind the poster's left shoulder: the sun-glow sits above the keep instead of
     // buried in the horizon, so no shot gets a second, hotter key light along the rim.
     this.sun = this.normalize([-0.42, 0.62, -0.66]);
+    // The full moon's home direction. A staged shot can hand the renderer its own, so the moon can
+    // be placed inside whatever the composition leaves of the sky.
+    this.defaultMoon = this.normalize([0.5, 0.42, -0.72]);
+    this.moon = this.defaultMoon;
 
     // Reused every frame: uploading the light arrays should not allocate.
     this.lightPos = new Float32Array(MAX_LIGHTS * 3);
@@ -542,6 +654,7 @@ export class Renderer {
     const lights = scene.lights || [];
 
     gl.depthMask(true);
+    this.moon = scene.moon ? this.normalize(scene.moon) : this.defaultMoon;
     // Under rock the frame clears to a low violet, so a gap in the tunnel walls never shows the
     // bright surface sky through what is meant to be solid stone.
     gl.clearColor(cave ? 0.14 : 0.55, cave ? 0.1 : 0.4, cave ? 0.22 : 0.7, 1);
@@ -558,7 +671,7 @@ export class Renderer {
     gl.depthMask(true);
   }
 
-  /** One full-screen quad, three zones (zenith, horizon, nadir) and the sun's two highlights. */
+  /** One full-screen quad: the dusk gradient, nebula, stars, meteors and the full moon. */
   drawSky(atmosphere, cave) {
     const gl = this.gl;
     gl.disable(gl.DEPTH_TEST);
@@ -567,6 +680,7 @@ export class Renderer {
     gl.uniformMatrix4fv(this.uniform(this.sky, 'uInvVP'), false, this.inv);
     gl.uniform3fv(this.uniform(this.sky, 'uCamPos'), this.cam);
     gl.uniform3fv(this.uniform(this.sky, 'uSunDir'), this.sun);
+    gl.uniform3fv(this.uniform(this.sky, 'uMoonDir'), this.moon);
     gl.uniform3fv(this.uniform(this.sky, 'uZenith'), atmosphere.zenith || [0.075, 0.2, 0.32]);
     gl.uniform3fv(this.uniform(this.sky, 'uHorizon'), atmosphere.horizon || [0.97, 0.72, 0.52]);
     gl.uniform3fv(this.uniform(this.sky, 'uNadir'), atmosphere.nadir || [0.065, 0.045, 0.1]);

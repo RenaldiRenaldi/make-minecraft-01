@@ -137,6 +137,13 @@ export class Game {
     this.placeCooldown = 0;
     this.mineSound = 0;
 
+    // A staged shot may add its own sky, light column or moon; none of it belongs to the next run.
+    this.shotShaft = null;
+    this.shotLight = null;
+    this.shotSky = null;
+    this.shotMoon = null;
+    this.shotToast = '';
+
     this.particles = [];
     this.promptTimer = 0;
     this.promptText = '';
@@ -805,7 +812,7 @@ export class Game {
     // Light is a place, not a mode: under rock the sun is gone and the wall torches plus the
     // miner's fire carry the frame. The test is one column of blocks, so it costs nothing.
     const cave = this.world.undergroundAt(eye);
-    const air = cave ? caveAtmosphere() : atmosphere(integrity);
+    const air = this.shotSky ? this.shotSky : cave ? caveAtmosphere() : atmosphere(integrity);
 
     const warnings = this.crumble.overlays();
     if (this.mining.progress > 0 && this.hit) {
@@ -869,6 +876,7 @@ export class Game {
       highlight: this.mode === 'play' && this.hit ? this.hit : null,
       beam,
       shaft: this.shotShaft || null,
+      moon: this.shotMoon || null,
       clouds: this.clouds,
     });
   }

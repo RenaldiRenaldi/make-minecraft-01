@@ -5,28 +5,30 @@
 
 import { CRUMBLE } from './config.js';
 
+// The sky reads deep purple overhead, magenta through the middle and warm dusk light on the
+// horizon; the renderer's three-stop gradient lifts the horizon colour towards pink-orange.
 const SKY_CLEAR = {
-  zenith: [0.52, 0.3, 0.82],
-  horizon: [0.95, 0.62, 0.95],
-  nadir: [0.2, 0.11, 0.38],
-  fog: [0.8, 0.6, 0.92],
-  sunGlow: 1,
+  zenith: [0.34, 0.17, 0.62],
+  horizon: [1.0, 0.6, 0.82],
+  nadir: [0.14, 0.07, 0.28],
+  fog: [0.76, 0.53, 0.88],
+  sunGlow: 0.85,
 };
 
-const SKY_DUSK = {
-  zenith: [0.42, 0.2, 0.7],
-  horizon: [0.88, 0.48, 0.85],
-  nadir: [0.16, 0.08, 0.3],
-  fog: [0.7, 0.46, 0.82],
-  sunGlow: 0.95,
+export const SKY_DUSK = {
+  zenith: [0.27, 0.11, 0.5],
+  horizon: [0.94, 0.44, 0.66],
+  nadir: [0.11, 0.05, 0.22],
+  fog: [0.64, 0.38, 0.7],
+  sunGlow: 0.8,
 };
 
 const SKY_DANGER = {
-  zenith: [0.38, 0.14, 0.6],
-  horizon: [0.86, 0.34, 0.62],
-  nadir: [0.14, 0.05, 0.22],
-  fog: [0.6, 0.28, 0.52],
-  sunGlow: 0.8,
+  zenith: [0.23, 0.06, 0.4],
+  horizon: [0.88, 0.28, 0.5],
+  nadir: [0.09, 0.03, 0.17],
+  fog: [0.56, 0.23, 0.42],
+  sunGlow: 0.65,
 };
 
 /** One RGB triple, `t` of the way from `from` to `to`. */
@@ -55,7 +57,7 @@ function lerpSky(from, to, t) {
  * torches that light it belong to the renderer, not to this palette.
  */
 export const CAVE = {
-  zenith: [0.46, 0.26, 0.72],
+  zenith: [0.4, 0.2, 0.66],
   horizon: [0.82, 0.5, 0.9],
   nadir: [0.2, 0.11, 0.34],
   fog: [0.14, 0.1, 0.2],

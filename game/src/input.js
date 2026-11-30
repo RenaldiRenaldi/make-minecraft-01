@@ -4,6 +4,7 @@
 
 const PREVENTED_KEYS = [
   'Space', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE', 'KeyM',
+  'KeyZ', 'KeyX', 'KeyC',
   'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
 ];
 

@@ -27,10 +27,13 @@ and press **E** at the golden beacon. The beam can be seen from anywhere; the cl
 
 A stair in the turf leads seven blocks down into a torch-lit tunnel cut through the island's rock,
 the one place beyond the crumbling sky's reach. Gold seams run through the walls, floor and roof;
-each one mined pays a **Gold Ore**, counted in the HUD. Torchlight is real down here — no sun, fog
-closing in at twenty blocks, four warm lights carrying the frame — and at the far end a miner is
-still burning where the seam caught: flames climbing, embers lifting off him. The mine is scenery
-and a score, never a hiding place: the keep above keeps falling while you are below.
+each one mined pays **Gold Ore**, shown in the HUD and spent on three one-time keep upgrades:
+**Reinforce** restores up to 15% integrity (6 ore), **Swift Pick** doubles mining speed for 20
+seconds (12 ore), and **Steady Ground** delays the next edge fall by 2.4 seconds (18 ore). Press
+`Z`, `X` or `C` to buy; the HUD shows each cost and whether it is ready. Torchlight is real down
+here — no sun, fog closing in at twenty blocks, four warm lights carrying the frame — and at the
+far end a miner is still burning where the seam caught: flames climbing, embers lifting off him.
+The mine is scenery and a risk: the keep above keeps falling while you are below.
 
 ## Controls
 
@@ -41,6 +44,7 @@ and a score, never a hiding place: the keep above keeps falling while you are be
 | Jump / double jump | `Space`, then `Space` again in the air |
 | Mine / place | Left click / right click |
 | Pick a build slot | `1`–`9`, or the mouse wheel |
+| Buy gold upgrades | `Z` Reinforce · `X` Swift Pick · `C` Steady Ground |
 | Light the beacon / pause | `E` / `Esc` |
 | Mute / restart after a run | `M` / `R` |
 

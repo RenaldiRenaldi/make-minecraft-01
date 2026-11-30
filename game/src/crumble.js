@@ -50,6 +50,8 @@
       /** When recent extra bites landed, so a single fall cannot become a landslide. */
       this.bites = [];
       this.previewClock = 0;
+      /** A one-use delay attached to the next warning when Steady Ground is bought. */
+      this.nextCollapseDelay = 0;
       /** The cell that gave way last; the erosion walks outward from it. */
       this.lastWound = null;
     }
@@ -122,7 +124,9 @@
       if (this.warnings.has(key)) return false;
       const id = this.world.get(cell.x, cell.y, cell.z);
       if (id === ID.AIR) return false;
-      this.warnings.set(key, { x: cell.x, y: cell.y, z: cell.z, age: 0, progress: 0, id });
+      const delay = this.nextCollapseDelay;
+      this.nextCollapseDelay = 0;
+      this.warnings.set(key, { x: cell.x, y: cell.y, z: cell.z, age: 0, delay, progress: 0, id });
       this.front = this.front.filter((edge) => keyOf(edge.x, edge.y, edge.z) !== key);
       return true;
     }
@@ -290,7 +294,8 @@
           this.warnings.delete(key);
           continue;
         }
-        mark.age += step;
+        if (mark.delay > 0) mark.delay = Math.max(0, mark.delay - step);
+        else mark.age += step;
         mark.progress = Math.min(1, mark.age / CRUMBLE.warning);
         if (mark.age >= CRUMBLE.warning) {
           this.warnings.delete(key);
@@ -303,6 +308,13 @@
         this.previewClock = 0;
         this.rebuildFront(at);
       }
+    }
+
+    /** Delay the most urgent existing edge, or carry the delay onto the next one if none is marked. */
+    delayNextCollapse(seconds) {
+      const next = [...this.warnings.values()].sort((a, b) => b.age - a.age)[0];
+      if (next) next.delay = (next.delay ?? 0) + seconds;
+      else this.nextCollapseDelay += seconds;
     }
 
     /** Seconds until the next rim spot is marked, for the HUD's countdown. */

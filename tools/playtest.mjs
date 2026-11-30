@@ -122,6 +122,11 @@
   console.log('boot state', await run('({ mode: window.__game.mode, time: window.__game.time, locked: window.__game.input.locked, hidden: document.hidden })'));
   record('start: mode is play', (await run('window.__game.mode')) === 'play');
   record('start: integrity 100%', (await run('Math.round(window.__game.world.integrity())')) === 100);
+  record('no-buy run: starts with untouched gold and upgrades', await run(`(() => {
+    const g = window.__game;
+    return g.gold === 0 && Object.values(g.upgrades).every((bought) => !bought)
+      && g.swiftPickRemaining === 0;
+  })()`));
 
   const before = await run('window.__game.player.pos.slice()');
   await holdKey('KeyW', 500, 1.0);

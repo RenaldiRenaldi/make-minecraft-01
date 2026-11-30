@@ -58,8 +58,12 @@
       <div><span>Time aloft</span><b id="stat-time">0:00</b></div>
       <div><span>Blocks fallen</span><b id="stat-fallen">0</b></div>
       <div><span>Blocks repaired</span><b id="stat-repaired">0</b></div>
-      <div class="gold"><span>Gold ore</span><b id="gold-count">0</b></div>
     </div>
+
+    <section class="card upgrades" aria-label="Gold upgrades">
+      <p class="eyebrow upgrade-heading">Gold upgrades <span class="gold">Gold ore <b id="gold-count">0</b></span></p>
+      <div class="upgrade-list" id="upgrade-list"></div>
+    </section>
 
     <div class="crosshair" id="crosshair" aria-hidden="true"><i></i></div>
     <div class="banner" id="banner" aria-live="assertive"></div>
@@ -76,6 +80,7 @@
       <div class="hint__row"><kbd>WASD</kbd> move · <kbd>Mouse</kbd> look · <kbd>Space</kbd> jump ×2</div>
       <div class="hint__row"><kbd>LMB</kbd> mine · <kbd>RMB</kbd> place · <kbd>1-9</kbd> slots</div>
       <div class="hint__row"><kbd>E</kbd> beacon · <kbd>Esc</kbd> pause · <kbd>M</kbd> mute</div>
+      <div class="hint__row"><kbd>Z</kbd><kbd>X</kbd><kbd>C</kbd> buy gold upgrades</div>
     </div>
 
     <canvas class="held" id="held" width="560" height="560" aria-hidden="true"></canvas>

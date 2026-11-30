@@ -52,6 +52,13 @@ export const START = { planks: 22, dirt: 8, stone: 6 };
 export const BEACON_EMBERS = 3;
 export const BEST_KEY = 'skyfall-keep-best';
 
+/** One-time gold purchases. Their keys stay clear of movement and the numbered build bar. */
+export const UPGRADES = [
+  { id: 'reinforce', label: 'Reinforce', key: 'Z', cost: 6, effect: 'Restore 15% integrity' },
+  { id: 'swiftPick', label: 'Swift Pick', key: 'X', cost: 12, effect: 'Mine 2× faster · 20s' },
+  { id: 'steadyGround', label: 'Steady Ground', key: 'C', cost: 18, effect: 'Delay next edge fall · 2.4s' },
+];
+
 /** Mining is a short hold with visible crack stages rather than an instant pop; placing is instant. */
 export const MINE_TIME = 0.42;
 export const MINE_REPEAT = 0.16;
@@ -212,8 +219,8 @@ export const BLOCKS = {
     name: 'Lava', top: TILE.LAVA, side: TILE.LAVA, bottom: TILE.LAVA,
     solid: true, glow: 1, drop: 0,
   },
-  // Gold ore is a collectible and never a build block, so it stays out of the hotbar: its drop is 0
-  // and game.js tallies it on its own. Torches are scenery too and never stored in the grid.
+  // Gold ore is collectible currency and never a build block, so it stays out of the hotbar: its
+  // drop is 0 and game.js tallies it on its own. Torches are scenery too and never stored in the grid.
   [ID.GOLD]: {
     name: 'Gold Ore', top: TILE.GOLD, side: TILE.GOLD, bottom: TILE.GOLD,
     solid: true, glow: 0, drop: 0,

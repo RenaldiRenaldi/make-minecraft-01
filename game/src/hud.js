@@ -7,7 +7,7 @@
 // thing on the bar — are painted once when the bar is built, because their art never changes; only
 // the counts over them do.
 
-import { BLOCKS, CRUMBLE, HOTBAR, ID } from './config.js';
+import { BLOCKS, CRUMBLE, HOTBAR, ID, UPGRADES } from './config.js';
 
 /** Looking an id up is allowed to fail: a missing decoration must never break a frame. */
 const node = (id) => document.getElementById(id);
@@ -258,6 +258,7 @@ const NODE_IDS = {
   endIntegrity: 'end-integrity',
   endTime: 'end-time',
   endEmbers: 'end-embers',
+  upgradeList: 'upgrade-list',
 };
 
 export class Hud {
@@ -271,6 +272,8 @@ export class Hud {
     this.memo = {};
     /** Hotbar buttons, each with the count node it owns. */
     this.cells = [];
+    /** Rows for the compact gold-upgrade panel. */
+    this.upgradeRows = [];
     this.bannerTimer = 0;
     this.swingTimer = 0;
     /** Staged captures raise this so a fading toast never lands in a screenshot. */
@@ -283,6 +286,7 @@ export class Hud {
     this.cache.height = 240;
 
     this.buildBar();
+    this.buildUpgrades();
     this.paintCache(HOTBAR[0]);
   }
 
@@ -316,6 +320,44 @@ export class Hud {
     });
 
     this.el.hotbar.append(batch);
+  }
+
+  /** Build the three purchase rows once; per-frame updates only touch their status labels. */
+  buildUpgrades() {
+    if (!there(this.el.upgradeList)) return;
+    const batch = document.createDocumentFragment();
+    for (const upgrade of UPGRADES) {
+      const row = document.createElement('div');
+      row.className = 'upgrade-row';
+      row.id = `upgrade-${upgrade.id}`;
+
+      const key = document.createElement('kbd');
+      key.className = 'upgrade-row__key';
+      key.textContent = upgrade.key;
+
+      const copy = document.createElement('span');
+      copy.className = 'upgrade-row__copy';
+      const title = document.createElement('b');
+      title.textContent = upgrade.label;
+      const effect = document.createElement('small');
+      effect.textContent = upgrade.effect;
+      copy.append(title, effect);
+
+      const detail = document.createElement('span');
+      detail.className = 'upgrade-row__detail';
+      const cost = document.createElement('b');
+      cost.className = 'upgrade-row__cost';
+      cost.textContent = `${upgrade.cost}g`;
+      const status = document.createElement('small');
+      status.className = 'upgrade-row__status';
+      status.textContent = 'READY';
+      detail.append(cost, status);
+
+      row.append(key, copy, detail);
+      batch.append(row);
+      this.upgradeRows.push({ ...upgrade, node: row, status });
+    }
+    this.el.upgradeList.append(batch);
   }
 
   /** Repaint the held-block stamp into its cache canvas; a tool leaves it empty. */
@@ -596,6 +638,24 @@ export class Hud {
         const badge = this.el.gold.parentElement;
         if (badge) badge.classList.toggle('has', gold > 0);
       }
+    }
+
+    for (const upgrade of this.upgradeRows) {
+      const bought = Boolean(state.upgrades && state.upgrades[upgrade.id]);
+      const reinforceFull = upgrade.id === 'reinforce' && pct >= 100;
+      const active = upgrade.id === 'swiftPick' && state.swiftPickRemaining > 0;
+      const canUse = !bought && !reinforceFull;
+      const affordable = canUse && gold >= upgrade.cost;
+      upgrade.node.classList.toggle('affordable', affordable);
+      upgrade.node.classList.toggle('owned', bought);
+
+      let label;
+      if (active) label = `ACTIVE · ${Math.ceil(state.swiftPickRemaining)}s`;
+      else if (bought) label = 'USED';
+      else if (reinforceFull) label = 'FULL';
+      else if (gold >= upgrade.cost) label = 'READY';
+      else label = `NEED ${upgrade.cost - gold}`;
+      this.set(`upgrade-${upgrade.id}`, upgrade.status, label);
     }
 
     if (this.memo.hint !== state.showHint) {

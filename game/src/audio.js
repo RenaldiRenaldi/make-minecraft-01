@@ -136,6 +136,12 @@ export class Sfx {
     this.tone(1320, 0.3, 0.13, 0, 'sine', 0.07);
   }
 
+  /** A brief bright chord for spending ore on a keep upgrade. */
+  upgrade() {
+    this.tone(523, 0.2, 0.2, 170, 'triangle');
+    this.tone(784, 0.24, 0.16, 0, 'sine', 0.08);
+  }
+
   warn() {
     this.tone(240, 0.16, 0.12, -40, 'sawtooth');
   }

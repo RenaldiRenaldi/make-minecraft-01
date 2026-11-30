@@ -14,7 +14,7 @@
 
 import {
   BEACON_EMBERS, BEACON_RANGE, BEST_KEY, BLOCKS, CRUMBLE, HINT_SECONDS, HOTBAR, ID, ISLES,
-  MINE_REPEAT, MINE_TIME, PLACE_REPEAT, PLAYER, START,
+  MINE_REPEAT, MINE_TIME, PLACE_REPEAT, PLAYER, START, UPGRADES,
 } from './config.js';
 import { World, keyOf, raycast } from './world.js';
 import { Player } from './player.js';
@@ -118,10 +118,16 @@ export class Game {
     this.slot = 0;
     this.embers = 0;
     this.gold = 0;
+    this.upgrades = { reinforce: false, swiftPick: false, steadyGround: false };
+    this.swiftPickRemaining = 0;
+    this.upgradeHintShown = false;
     this.underground = false;
 
     /** The three ember sites, so a collected one is never counted twice. */
     this.emberSites = this.world.middleEmbers.map((ember) => ({ ...ember, taken: false }));
+    this.crustKinds = new Map(this.world.crustCells.map((cell) => [
+      keyOf(cell.x, cell.y, cell.z), this.world.get(cell.x, cell.y, cell.z),
+    ]));
     /** Every turf cell the island counts as its own: a set, so a placement can test membership. */
     this.crustKeys = new Set(this.world.crustCells.map((cell) => keyOf(cell.x, cell.y, cell.z)));
 
@@ -324,6 +330,7 @@ export class Game {
     if (this.mode !== 'play') return;
 
     this.time += step;
+    this.swiftPickRemaining = Math.max(0, this.swiftPickRemaining - step);
     this.hintTimer = Math.max(0, this.hintTimer - step);
     this.updatePlayer(step);
     this.updateMining(step);
@@ -350,6 +357,7 @@ export class Game {
     }
 
     this.updatePrompts();
+    this.maybeShowUpgradeHint();
     this.updateHud(integrity);
   }
 
@@ -397,6 +405,12 @@ export class Game {
       } else if (code === 'KeyM') {
         const muted = this.sfx.toggleMute();
         this.hud.toast(muted ? 'Sound off' : 'Sound on');
+      } else if (code === 'KeyZ') {
+        this.buyUpgrade('reinforce');
+      } else if (code === 'KeyX') {
+        this.buyUpgrade('swiftPick');
+      } else if (code === 'KeyC') {
+        this.buyUpgrade('steadyGround');
       } else if (code.startsWith('Digit')) {
         const n = Number(code.slice(5));
         if (n >= 1 && n <= HOTBAR.length && n - 1 !== this.slot) {
@@ -479,7 +493,7 @@ export class Game {
       return;
     }
 
-    mining.progress += dt;
+    mining.progress += dt * (this.swiftPickRemaining > 0 ? 2 : 1);
     const stage = Math.min(MINE_STAGES - 1, Math.floor((mining.progress / MINE_TIME) * MINE_STAGES));
     mining.stage = stage;
 
@@ -526,12 +540,13 @@ export class Game {
     }
 
     if (hit.id === ID.GOLD) {
-      // Gold is a score, not a building block: it is counted on the HUD and never enters the bag.
+      // Gold is currency, not a building block: it is counted on the HUD and never enters the bag.
       this.world.set(hit.x, hit.y, hit.z, ID.AIR);
       this.world.placedSites.delete(key);
       this.gold += 1;
       this.sfx.gold();
       this.hud.toast('+1 Gold Ore', 'gold');
+      this.maybeShowUpgradeHint();
       this.spawnDebris(hit.x, hit.y, hit.z, ID.GOLD, 9, false);
       return;
     }
@@ -547,6 +562,82 @@ export class Game {
       }
     }
     this.spawnDebris(hit.x, hit.y, hit.z, hit.id, 7, false);
+  }
+
+  /** Whether a purchase has an available use right now. */
+  canBuyUpgrade(id) {
+    if (this.mode !== 'play' || this.upgrades[id]) return false;
+    if (id === 'reinforce' && this.world.integrity() >= 100) return false;
+    return true;
+  }
+
+  /** Teach the shop once, when gold can buy an upgrade that is useful at the current integrity. */
+  maybeShowUpgradeHint() {
+    if (this.upgradeHintShown) return;
+    const available = UPGRADES.some((upgrade) => this.canBuyUpgrade(upgrade.id)
+      && this.gold >= upgrade.cost);
+    if (!available) return;
+    this.upgradeHintShown = true;
+    this.hud.toast('Enough gold for an upgrade · press Z, X or C', 'gold');
+  }
+
+  /** Spend gold once per upgrade; a failed purchase leaves both ore and state untouched. */
+  buyUpgrade(id) {
+    const upgrade = UPGRADES.find((item) => item.id === id);
+    if (!upgrade || !this.canBuyUpgrade(id)) {
+      if (upgrade && this.upgrades[id]) this.hud.toast(`${upgrade.label} already bought`, 'warn');
+      else if (upgrade && id === 'reinforce' && this.world.integrity() >= 100) {
+        this.hud.toast('The keep is already fully reinforced', 'warn');
+      }
+      return false;
+    }
+    if (this.gold < upgrade.cost) {
+      this.hud.toast(`${upgrade.label} costs ${upgrade.cost} Gold Ore`, 'warn');
+      this.sfx.deny();
+      return false;
+    }
+
+    let message;
+    if (id === 'reinforce') {
+      const missing = Math.ceil(this.world.initialCrust * 0.15);
+      let restored = 0;
+      for (const cell of this.world.crustCells) {
+        if (restored >= missing) break;
+        if (this.world.get(cell.x, cell.y, cell.z) !== ID.AIR) continue;
+        const top = { x: cell.x, y: cell.y, z: cell.z };
+        const support = { x: cell.x, y: cell.y - 1, z: cell.z };
+        if (this.overlapsPlayer(top) || this.overlapsPlayer(support)) continue;
+        if (this.world.get(support.x, support.y, support.z) === ID.AIR) {
+          this.world.set(support.x, support.y, support.z, ID.DIRT);
+        }
+        const key = keyOf(cell.x, cell.y, cell.z);
+        this.world.set(cell.x, cell.y, cell.z, this.crustKinds.get(key) ?? ID.GRASS);
+        this.world.placedSites.set(key, this.crumble.clock);
+        restored += 1;
+      }
+      if (!restored) {
+        this.hud.toast('No safe ground to reinforce yet', 'warn');
+        this.sfx.deny();
+        return false;
+      }
+      this.repaired += restored;
+      message = `Reinforce · restored ${restored} turf`;
+    } else if (id === 'swiftPick') {
+      this.swiftPickRemaining = 20;
+      message = 'Swift Pick · mining speed doubled for 20s';
+    } else {
+      this.crumble.delayNextCollapse(2.4);
+      message = 'Steady Ground · next edge fall delayed 2.4s';
+    }
+
+    this.gold -= upgrade.cost;
+    this.upgrades[id] = true;
+    this.peakIntegrity = Math.max(this.peakIntegrity, this.world.integrity());
+    this.sfx.upgrade();
+    this.hud.banner(upgrade.label, false);
+    this.hud.toast(message, 'gold');
+    this.updateHud(this.world.integrity());
+    return true;
   }
 
   updatePlacing(dt) {
@@ -728,6 +819,8 @@ export class Game {
       embers: this.embers,
       maxEmbers: BEACON_EMBERS,
       gold: this.gold,
+      upgrades: this.upgrades,
+      swiftPickRemaining: this.swiftPickRemaining,
       underground: this.underground,
       slot: this.slot,
       counts: this.counts,

@@ -6,6 +6,8 @@
 import { ID, ISLES } from './config.js';
 import { keyOf, raycast } from './world.js';
 import { lookAt, mat4, multiply, perspective } from './math3d.js';
+import { Pig } from './pig.js';
+import { Zombie } from './zombie.js';
 
 /** Scratch matrices for a headless projection of a staged cell onto the camera. */
 const scratch = { view: mat4(), proj: mat4(), vp: mat4() };
@@ -132,12 +134,76 @@ function isleAxis() {
   return { ux: across / span, uz: along / span, rx: -along / span, rz: across / span };
 }
 
+/** Capture-only scenery, built with the world's own island, tree and creature meshes. */
+function vistaIsle(game, x, z, top, r, trees = [[0, 0]]) {
+  game.world.carveIsle({ x, z, top, r, kind: 'vista' });
+  for (const [dx, dz] of trees) game.world.plantTree(x + dx, top + 1, z + dz);
+  for (let bx = x - Math.ceil(r) - 3; bx <= x + r + 3; bx++) {
+    for (let bz = z - Math.ceil(r) - 3; bz <= z + r + 3; bz++) {
+      for (let y = top - 18; y <= top + 8; y++) {
+        if (game.world.inside(bx, y, bz)) game.world.markDirty(bx, y, bz);
+      }
+    }
+  }
+}
+
+function vistaPigs(game, poses) {
+  const pigs = poses.map(([x, z, top, scale = 1]) => {
+    const pig = new Pig(game.world, 7);
+    pig.x = x; pig.z = z; pig.yaw = -2.1;
+    pig.home = { top };
+    return { pig, scale };
+  });
+  const original = game.pig.cubes.bind(game.pig);
+  game.pig.cubes = () => [...original(), ...pigs.flatMap(({ pig, scale }) => pig.cubes().map(c => ({
+    ...c, x: pig.x + (c.x - pig.x) * scale,
+    y: pig.groundY() + (c.y - pig.groundY()) * scale,
+    z: pig.z + (c.z - pig.z) * scale,
+    sx: c.sx * scale, sy: c.sy * scale, sz: c.sz * scale,
+  })))];
+}
+
+function vistaZombie(game, x, z, y) {
+  const zombie = new Zombie(game.world, { x, z, y, yaw: -2.2 });
+  const original = game.pig.cubes.bind(game.pig);
+  game.pig.cubes = () => [...original(), ...zombie.cubes().map(c => ({
+    ...c, x: x + (c.x - x) * 2, y: y + (c.y - y) * 2, z: z + (c.z - z) * 2,
+    sx: c.sx * 2, sy: c.sy * 2, sz: c.sz * 2,
+  }))];
+}
+
 const SHOTS = {
   title(game) {
     // The title card over a live establishing shot of the keep: the poster carries the name, and
     // the island behind it is already turning.
     game.titleTime = 0;
     game.updateTitleCamera();
+    const eye = [8, 43, 0];
+    game.camera = { eye, dir: game.dirBetween(eye, [51, 30, 36]) };
+    vistaIsle(game, 57, 19, 31, 5.4, [[-1, 0], [2, 2]]);
+    vistaIsle(game, 76, 37, 37, 5, [[0, 0], [-2, 2]]);
+    vistaIsle(game, 66, 65, 35, 6, [[-2, 0], [2, 1]]);
+    vistaIsle(game, 43, 68, 40, 4, [[0, 0]]);
+    vistaPigs(game, [[43, 65, 40, 2.3]]);
+    vistaZombie(game, 32, 25, 27);
+    const titleScreen = document.getElementById('screen-title');
+    titleScreen.style.justifyContent = 'flex-start';
+    titleScreen.style.padding = '5vh 5vw';
+    const poster = titleScreen.querySelector('.poster');
+    poster.style.width = '430px';
+    poster.querySelector('.controls').style.display = 'none';
+    poster.querySelector('.poster__headline').style.fontSize = '25px';
+    poster.querySelector('.poster__lede').style.fontSize = '14px';
+    const heading = poster.querySelector('h1');
+    heading.style.cssText = 'font-size:104px;background:linear-gradient(155deg,#ffe790 8%,#ffbd36 42%,#ff6b24 76%,#ffd364);background-clip:text;-webkit-background-clip:text;color:transparent;text-shadow:none;filter:drop-shadow(0 3px 2px #49202b) drop-shadow(0 0 22px #ff8a3444)';
+    heading.querySelector('span').style.cssText = 'background:none;color:inherit;filter:none';
+    if (window.innerWidth <= 600) {
+      poster.style.width = '240px';
+      poster.style.gap = '8px';
+      heading.style.fontSize = '64px';
+      poster.querySelector('.poster__headline').style.fontSize = '14px';
+      poster.querySelector('.poster__lede').style.fontSize = '10px';
+    }
     game.pig.x = 27.4;
     game.pig.z = 29.6;
     game.pig.yaw = -2.7;
@@ -171,7 +237,7 @@ const SHOTS = {
     game.debugWarn([[34, 34], [34, 33], [33, 35], [34, 31], [33, 31], [34, 35], [34, 34], [34, 30]]
       .map(([x, z]) => ({ x, y: top, z })), 1);
     // The moon hangs over the right shoulder of the poster, clear of the name and the island.
-    game.shotMoon = moonBehind(game.camera.dir, 0.44, 0.66);
+    game.shotMoon = moonBehind(game.camera.dir, 0.62, 0.67);
   },
   mine(game) {
     // Underground at the gold face: torch light on the rock, the pickaxe buried in a seam, and the
@@ -406,47 +472,27 @@ const SHOTS = {
     const beacon = game.world.beacon;
     game.teleport(beacon.x + 0.5, beacon.z + 4.5, 0, 0, ISLES.beacon.top + 1);
     facePoint(game.player, [beacon.x + 0.5, beacon.y + 0.5, beacon.z + 0.5]);
-    // Low, close and looking upward, with the core and its charged beam on the open right.
-    // The home keep is behind the player: this cannot repeat the title's island silhouette.
-    game.player.yaw -= 0.56;
-    game.player.pitch = 0.24;
     game.crumble.front = [];
     game.crumble.warnings.clear();
     game.tryBeacon();
-
-    // A chain of real turf-and-rock islands, composed into the open sky around the card and
-    // beacon. Camera-space depths vary independently of radius and elevation: the outer isles
-    // recede into the renderer's ordinary dawn fog, while the nearer rims retain their voxels.
-    const eye = game.player.eye();
-    const dir = game.player.lookDir();
-    const right = unit(cross(dir, [0, 1, 0]));
-    const up = cross(right, dir);
-    const half = Math.tan(1.32 / 2);
-    const aspect = (window.innerWidth || 1280) / Math.max(1, window.innerHeight || 720);
-    const archipelago = [
-      [-0.73, 0.70, 30, 3.5],
-      [-0.34, 0.76, 39, 3.4],
-      [-0.12, 0.36, 60, 2.2],
-      [0.04, 0.35, 53, 5.8],
-      [0.24, 0.71, 40, 3.2],
-      [0.86, 0.12, 35, 4.8],
-    ];
-    for (const [sx, sy, depth, r] of archipelago) {
-      const centre = eye.map((v, axis) => v + depth * (dir[axis]
-        + right[axis] * half * aspect * sx + up[axis] * half * sy));
-      const isle = { x: Math.round(centre[0]), z: Math.round(centre[2]),
-        top: Math.round(centre[1]), r, kind: 'vista' };
-      game.world.carveIsle(isle);
-      // carveIsle is also used at world generation, where raw writes need no dirty tracking.
-      // Here it runs after upload, so mark every chunk intersecting the new island for remeshing.
-      for (let x = isle.x - Math.ceil(r) - 3; x <= isle.x + r + 3; x += 1) {
-        for (let z = isle.z - Math.ceil(r) - 3; z <= isle.z + r + 3; z += 1) {
-          for (let y = isle.top - 18; y <= isle.top; y += 1) {
-            if (game.world.inside(x, y, z)) game.world.markDirty(x, y, z);
-          }
-        }
-      }
-    }
+    // Pull above the treetops after the real win: a descending view across the whole sky garden.
+    // Keep the winning player at the beacon; only the capture camera flies away.
+    game.player.eye = () => [14, 67.58, -7];
+    facePoint(game.player, [55, 27, 43]);
+    vistaIsle(game, 57, 19, 31, 6, [[-1, 1], [2, 2]]);
+    vistaIsle(game, 79, 37, 35, 6, [[-2, 0], [2, 2]]);
+    vistaIsle(game, 71, 69, 38, 6, [[-2, 0], [2, 1]]);
+    vistaIsle(game, 43, 72, 38, 5, [[0, 0]]);
+    vistaIsle(game, 21, 61, 32, 5, [[0, 0]]);
+    vistaPigs(game, [[56, 16, 31, 2], [21, 58, 32, 2]]);
+    vistaZombie(game, 77, 34, 36);
+    game.setPig(32, 26, -2.1);
+    const screen = document.getElementById('screen-end');
+    screen.style.cssText = 'justify-content:flex-start;align-items:flex-start;padding:34px;background:linear-gradient(90deg,#09131eaa,transparent 38%)';
+    const card = screen.querySelector('.end-card');
+    card.style.cssText = window.innerWidth <= 600
+      ? 'width:205px;padding:12px;gap:9px;background:#0b192be6'
+      : 'width:300px;padding:24px;background:#0b192be6';
 
     // Another dawn, earned by the win. The existing moon, nebula and meteors are still rendered
     // by the live sky shader, through a honey/rose gradient instead of the title's violet dusk.

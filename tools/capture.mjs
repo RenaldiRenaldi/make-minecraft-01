@@ -226,6 +226,20 @@ for (const shot of wanted) {
   if (failure) throw new Error(`${stage}: staging failed — ${failure}`);
 
   await waitFor('Boolean(window.__shotReady)', `${stage}: window.__shotReady`);
+  if (stage === 'mine' || stage === 'start') {
+    const lives = await evaluate(`(() => {
+      const bar = document.getElementById('hearts');
+      const rect = bar.getBoundingClientRect();
+      return { count: document.getElementById('heart-count').textContent,
+        icons: bar.querySelectorAll('[data-heart]').length,
+        visible: getComputedStyle(bar).display !== 'none' && rect.width > 0
+          && rect.top >= 0 && rect.bottom < innerHeight };
+    })()`);
+    if (lives.count !== '3/3' || lives.icons !== 3 || !lives.visible) {
+      throw new Error(`${stage}: hearts must be visible, got ${JSON.stringify(lives)}`);
+    }
+    console.log(`verified visible hearts (${stage}): ${JSON.stringify(lives)}`);
+  }
   if (stage === 'end') {
     const victory = await evaluate(`(() => {
       const g = window.__game;
@@ -234,7 +248,7 @@ for (const shot of wanted) {
         card: !document.getElementById('screen-end').classList.contains('hidden') };
     })()`);
     if (victory.mode !== 'end' || !victory.win || victory.reason !== 'beacon'
-      || victory.embers !== 3 || victory.distance >= 5 || !victory.card) {
+      || victory.embers !== 5 || victory.distance >= 5 || !victory.card) {
       throw new Error(`end: expected a live beacon victory, got ${JSON.stringify(victory)}`);
     }
     console.log(`verified live victory: ${JSON.stringify(victory)}`);

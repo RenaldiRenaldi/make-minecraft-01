@@ -5,22 +5,23 @@
 [![bounty reward](https://make.fun/badge/make-minecraft-01/RenaldiRenaldi/make-minecraft-01/reward.svg)](https://make.fun/bounty/make-minecraft-01)
 
 A first-person voxel survival build for the **Make Minecraft (with a twist!)** bounty on
-[make.fun](https://make.fun/bounty/make-minecraft-01): one keep floating over nothing, three embers,
+[make.fun](https://make.fun/bounty/make-minecraft-01): one keep floating over nothing, five embers,
 one golden beacon, and an island that keeps falling to pieces under your feet.
 
 ![EMBERKEEP over the falling keep](screenshots/1-title.jpg)
 
 ## The twist: your island is the health bar
 
-There is no health meter. The **Island Integrity** percentage *is* your health.
+The **Island Integrity** percentage tracks the keep's health. Three hearts track your lives; a void
+fall costs one heart and returns you to safe ground, while the keep's collapse still ends the run.
 
 - Blocks on the rim crack **orange**, glow, hold for a breath, then drop into the void.
 - Every collapse removes a top-layer block and takes a bite out of the integrity bar.
 - Below 60% integrity the purple sky deepens toward dusk; below 30% it turns wounded magenta and the alarm runs.
 - A block you place over a wound repairs the edge, and it is safe for 12 seconds.
-- At 0% the keep is gone. Step into the void and you are gone sooner.
+- At 0% the keep is gone. A void fall costs a heart; the third ends your run.
 
-Surviving forever is not the goal. Mine the three **embers** on the middle isle, bridge the gap,
+Surviving forever is not the goal. Mine the five **embers** on the middle isle, bridge the gap,
 and press **E** at the golden beacon. The beam can be seen from anywhere; the clock cannot.
 
 ## Under the turf: the gold workings

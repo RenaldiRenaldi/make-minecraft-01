@@ -21,6 +21,13 @@
           <span class="eyebrow" id="integrity-status">Holding</span>
         </div>
         <p class="integrity__value"><span id="integrity-value">100</span><small>%</small></p>
+        <div class="hearts" id="hearts" role="img" aria-label="3 of 3 hearts remaining">
+          <span class="eyebrow">Lives</span>
+          <span class="heart" data-heart aria-hidden="true">♥</span>
+          <span class="heart" data-heart aria-hidden="true">♥</span>
+          <span class="heart" data-heart aria-hidden="true">♥</span>
+          <b id="heart-count">3/3</b>
+        </div>
         <div class="integrity__bar" id="integrity-bar" role="progressbar" aria-label="Island integrity" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
           <div class="integrity__fill" id="integrity-fill"></div>
           <div class="integrity__ticks"></div>
@@ -45,12 +52,14 @@
 
     <section class="card hud__right" aria-label="Beacon objective">
       <p class="eyebrow">Blocks to Beacon</p>
-      <p class="beacon__count" id="beacon-count"><span id="beacon-count-value">--</span><small id="beacon-note">Mine embers, bridge out</small></p>
+      <p class="beacon__count" id="beacon-count"><span id="beacon-count-value">--</span><small id="beacon-note">Mine 5 embers, bridge out</small></p>
       <div class="embers">
-        <span class="embers__label">Embers</span>
+        <span class="embers__label" id="ember-count">Embers 0/5</span>
         <i class="ember" data-ember="0"></i>
         <i class="ember" data-ember="1"></i>
         <i class="ember" data-ember="2"></i>
+        <i class="ember" data-ember="3"></i>
+        <i class="ember" data-ember="4"></i>
       </div>
     </section>
 
@@ -90,10 +99,10 @@
     <div class="poster">
       <span class="poster__kicker">A skyblock keep in the void</span>
       <h1>EMBER<span>KEEP</span></h1>
-      <p class="poster__headline">THE ISLAND IS CRUMBLING —<br /> MINE 3 EMBERS BEFORE IT FALLS</p>
+      <p class="poster__headline">THE ISLAND IS CRUMBLING —<br /> MINE 5 EMBERS BEFORE IT FALLS</p>
       <p class="poster__lede">
         Your island is coming apart. Edge blocks crack <b>orange</b>, hold for a breath, then drop.
-        Mine the three <b>embers</b> on the middle isle, bridge across the gap, and light the
+        Mine the five <b>embers</b> on the middle isle, bridge across the gap, and light the
         <b>golden beacon</b> before the last turf falls.
       </p>
       <div class="controls">
@@ -135,7 +144,7 @@
       <div class="end-card__stats">
         <div class="end-stat"><strong id="end-integrity">0%</strong><span>Integrity</span></div>
         <div class="end-stat"><strong id="end-time">0:00</strong><span>Time aloft</span></div>
-        <div class="end-stat"><strong id="end-embers">0/3</strong><span>Embers</span></div>
+        <div class="end-stat"><strong id="end-embers">0/5</strong><span>Embers</span></div>
       </div>
       <div class="poster__actions">
         <button class="btn" id="restart-btn" type="button">Rebuild the keep</button>

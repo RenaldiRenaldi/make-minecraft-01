@@ -260,7 +260,7 @@ html, body {
     width: 0;
 }
 
-/* The goal card: how many blocks separate the near edge from the beacon isle, and the three
+/* The goal card: how many blocks separate the near edge from the beacon isle, and the five
      embers the beacon wants. */
 .hud__right {
     border-top: 3px solid var(--amber);
@@ -315,6 +315,21 @@ html, body {
     margin-right: 2px;
     text-transform: uppercase;
 }
+
+.hearts {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: -2px 0 10px;
+}
+.heart {
+    color: #ff7365;
+    font-size: 30px;
+    line-height: 1;
+    text-shadow: 0 2px 0 #572c34;
+}
+.heart.empty { color: #b5a3a6; text-shadow: none; }
+.hearts b { color: var(--cream); font-size: 13px; }
 
 /* A diamond pip: dark amber outline when empty, a lit gem once collected. */
 .ember {

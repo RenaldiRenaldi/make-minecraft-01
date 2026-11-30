@@ -210,6 +210,16 @@ const SHOTS = {
     game.pig.targetX = 27.4;
     game.pig.targetZ = 29.6;
     game.pig.speed = 0;
+    // A brighter sunset for the cover: violet overhead, red through the middle, orange at the
+    // horizon. The live shader still supplies the moon, nebula and shooting stars.
+    game.shotSky = {
+      zenith: [0.49, 0.25, 0.73],
+      horizon: [1.0, 0.49, 0.15],
+      coverSunset: true,
+      nadir: [0.33, 0.1, 0.2],
+      fog: [0.76, 0.53, 0.88],
+      sunGlow: 1.0,
+    };
 
     // The cover carries the twist too: the east rim — the one edge the poster leaves in view, at
     // the right of the frame — is already giving way. The bite is cut out of the real crust, its
@@ -463,9 +473,9 @@ const SHOTS = {
 
   end(game) {
     // A real arrival at the beacon plaza: keep the surviving crust and the run's own stats,
-    // carry all three embers, then use the same interaction as E in an ordinary playthrough.
+    // carry all five embers, then use the same interaction as E in an ordinary playthrough.
     game.shock(68, 5, [{ x: ISLES.home.x, z: ISLES.home.z, r: 5 }]);
-    game.embers = 3;
+    game.embers = 5;
     game.time = 97;
     game.repaired = 18;
     game.slot = 7;
@@ -475,9 +485,9 @@ const SHOTS = {
     game.crumble.front = [];
     game.crumble.warnings.clear();
     game.tryBeacon();
-    // Pull above the treetops after the real win: a descending view across the whole sky garden.
+    // Pull above the treetops after the real win: a closer descending view across the sky garden.
     // Keep the winning player at the beacon; only the capture camera flies away.
-    game.player.eye = () => [14, 67.58, -7];
+    game.player.eye = () => [25, 58, 8];
     facePoint(game.player, [55, 27, 43]);
     vistaIsle(game, 57, 19, 31, 6, [[-1, 1], [2, 2]]);
     vistaIsle(game, 79, 37, 35, 6, [[-2, 0], [2, 2]]);

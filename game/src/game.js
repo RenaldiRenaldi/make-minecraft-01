@@ -1,7 +1,7 @@
 // SKYFALL KEEP — the run itself: rules, clock, bag and outcome.
 //
 // This file owns everything that happens between pressing Play and the end card: the seven build
-// slots and the counts behind them, the pickaxe and the hammer, the three embers on the middle
+// slots and the counts behind them, the pickaxe and the hammer, the five embers on the middle
 // isle, the gold under the keep, the two ways to lose and the one way to win. Rendering belongs to
 // renderer.js, the interface to hud.js and the collapse clock to crumble.js; what lives here is
 // only the rules that tie those three together.
@@ -14,7 +14,7 @@
 
 import {
   BEACON_EMBERS, BEACON_RANGE, BEST_KEY, BLOCKS, CRUMBLE, HINT_SECONDS, HOTBAR, ID, ISLES,
-  MINE_REPEAT, MINE_TIME, PLACE_REPEAT, PLAYER, START, UPGRADES,
+  HEARTS, RESPAWN_GRACE, MINE_REPEAT, MINE_TIME, PLACE_REPEAT, PLAYER, START, UPGRADES,
 } from './config.js';
 import { World, keyOf, raycast } from './world.js';
 import { Player } from './player.js';
@@ -117,13 +117,15 @@ export class Game {
     this.counts = STARTING_COUNTS.slice();
     this.slot = 0;
     this.embers = 0;
+    this.hearts = HEARTS;
+    this.respawnGrace = 0;
     this.gold = 0;
     this.upgrades = { reinforce: false, swiftPick: false, steadyGround: false };
     this.swiftPickRemaining = 0;
     this.upgradeHintShown = false;
     this.underground = false;
 
-    /** The three ember sites, so a collected one is never counted twice. */
+    /** The five ember sites, so a collected one is never counted twice. */
     this.emberSites = this.world.middleEmbers.map((ember) => ({ ...ember, taken: false }));
     this.crustKinds = new Map(this.world.crustCells.map((cell) => [
       keyOf(cell.x, cell.y, cell.z), this.world.get(cell.x, cell.y, cell.z),
@@ -240,6 +242,7 @@ export class Game {
     this.hud.el.pause.classList.add('hidden');
     this.hud.el.end.classList.add('hidden');
     this.hud.setHudVisible(true);
+    this.syncHud();
     this.hud.setBest(this.best);
     this.hud.banner('Hold the keep', false);
     this.hud.toast('Edge blocks glow orange before they fall');
@@ -330,6 +333,7 @@ export class Game {
     if (this.mode !== 'play') return;
 
     this.time += step;
+    this.respawnGrace = Math.max(0, this.respawnGrace - step);
     this.swiftPickRemaining = Math.max(0, this.swiftPickRemaining - step);
     this.hintTimer = Math.max(0, this.hintTimer - step);
     this.updatePlayer(step);
@@ -347,18 +351,78 @@ export class Game {
     this.peakIntegrity = Math.max(this.peakIntegrity, integrity);
     this.fallen = this.crumble.collapsed;
 
-    if (this.player.pos[1] < CRUMBLE.voidY) {
-      this.finish(false, 'void');
-      return;
-    }
     if (integrity <= 0.5) {
       this.finish(false, 'collapse');
       return;
+    }
+    if (this.player.pos[1] < CRUMBLE.voidY) {
+      this.fallIntoVoid();
+      if (this.mode !== 'play') return;
     }
 
     this.updatePrompts();
     this.maybeShowUpgradeHint();
     this.updateHud(integrity);
+  }
+
+  /** A fall spends one life; preserve the run and find solid, clear ground before returning. */
+  fallIntoVoid() {
+    if (this.respawnGrace <= 0) {
+      this.hearts = Math.max(0, this.hearts - 1);
+      this.hud.flash();
+      this.sfx.deny();
+      this.hud.banner(`Heart lost · ${this.hearts} of ${HEARTS} left`, true);
+      this.updateHud(this.world.integrity());
+      if (this.hearts === 0) {
+        this.finish(false, 'void');
+        return;
+      }
+    }
+    this.player.spawn();
+    const origin = this.player.pos.slice();
+    // The original spawn may have been mined or crumbled. Search actual supports, nearest first;
+    // the beacon's permanent plaza is the fallback if the home isle has no safe space left.
+    const beaconX = Math.round(ISLES.beacon.x);
+    const beaconZ = Math.round(ISLES.beacon.z);
+    const beaconSupports = [];
+    for (let dx = -2; dx <= 2; dx += 1) {
+      for (let dz = -2; dz <= 2; dz += 1) {
+        if (Math.abs(dx) + Math.abs(dz) <= 3) {
+          beaconSupports.push({ x: beaconX + dx, y: ISLES.beacon.top, z: beaconZ + dz });
+        }
+      }
+    }
+    const supports = [...this.world.crustCells, ...beaconSupports]
+      .sort((a, b) => Math.hypot(a.x + 0.5 - origin[0], a.z + 0.5 - origin[2])
+      - Math.hypot(b.x + 0.5 - origin[0], b.z + 0.5 - origin[2]));
+    let foundGround = false;
+    for (const cell of supports) {
+      if (!this.world.isSolid(cell.x, cell.y, cell.z)
+        || this.player.collides(cell.x + 0.5, cell.y + 1, cell.z + 0.5)) continue;
+      const key = keyOf(cell.x, cell.y, cell.z);
+      this.player.pos = [cell.x + 0.5, cell.y + 1, cell.z + 0.5];
+      this.world.placedSites.set(key, this.crumble.clock);
+      this.crumble.warnings.delete(key);
+      foundGround = true;
+      break;
+    }
+    // The beacon's outer flagstones are permanent. This last offset stays clear of its core if
+    // earlier candidates were all blocked by the house, tree or surviving scenery.
+    if (!foundGround) {
+      const x = beaconX - 2;
+      const z = beaconZ;
+      this.player.pos = [x + 0.5, ISLES.beacon.top + 1, z + 0.5];
+    }
+    this.player.grounded = true;
+    this.player.coyote = 0;
+    this.jumpQueued = false;
+    this.input.keys.clear();
+    this.input.buttons = [false, false];
+    this.input.actions = [];
+    this.resetMining();
+    this.hit = null;
+    this.respawnGrace = RESPAWN_GRACE;
+    this.underground = this.world.undergroundAt(this.player.eye());
   }
 
   /**
@@ -532,7 +596,7 @@ export class Game {
       this.sfx.ember();
       this.hud.banner(`Ember ${this.embers} of ${BEACON_EMBERS}`, false);
       this.hud.toast(
-        this.embers >= BEACON_EMBERS ? 'All three embers charged — light the beacon' : 'Ember taken · find the next one',
+        this.embers >= BEACON_EMBERS ? 'All five embers charged — light the beacon' : 'Ember taken · find the next one',
         '',
       );
       this.spawnDebris(hit.x, hit.y, hit.z, ID.EMBER, 10, true);
@@ -750,7 +814,7 @@ export class Game {
   // -------------------------------------------------------------------------------------------
   // The beacon and the title camera
 
-  /** Light the beacon, if this is close enough and carries all three embers. */
+  /** Light the beacon, if this is close enough and carries all five embers. */
   tryBeacon() {
     if (!this.nearBeacon(BEACON_RANGE + 1.6)) {
       this.hud.toast('Too far from the beacon core', 'warn');
@@ -818,6 +882,7 @@ export class Game {
       beaconDistance: Math.round(this.beaconDistance()),
       embers: this.embers,
       maxEmbers: BEACON_EMBERS,
+      hearts: this.hearts,
       gold: this.gold,
       upgrades: this.upgrades,
       swiftPickRemaining: this.swiftPickRemaining,
@@ -862,7 +927,7 @@ export class Game {
     } else if (this.embers >= BEACON_EMBERS) {
       text = 'Bridge to the beacon — follow the golden beam';
     } else if (this.time > 8 || this.embers > 0) {
-      text = 'Mine the <b>three embers</b> on the middle isle';
+      text = 'Mine the <b>five embers</b> on the middle isle';
     }
 
     if (this.staging) text = null;

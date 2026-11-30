@@ -111,6 +111,7 @@ uniform vec3 uZenith;
 uniform vec3 uHorizon;
 uniform vec3 uNadir;
 uniform float uSunGlow;
+uniform float uCoverSunset;
 uniform float uDim;
 uniform float uTime;
 varying vec2 vNdc;
@@ -163,6 +164,13 @@ void main() {
   vec3 down = mix(warm * 0.78, uNadir, pow(smoothstep(0.0, 0.6, max(-h, 0.0)), 0.75));
   // The horizon is a soft seam, not a ruled line: the two halves cross over a few degrees.
   vec3 col = mix(up, down, 1.0 - smoothstep(-0.05, 0.02, h));
+  // Cover-only sunset follows the visible sky so its downward camera still reveals all three
+  // bands. All geometry, celestial details and the ordinary gameplay atmosphere stay intact.
+  if (uCoverSunset > 0.5) {
+    vec3 red = vec3(0.92, 0.24, 0.28);
+    col = mix(uHorizon, red, smoothstep(-0.85, 0.25, vNdc.y));
+    col = mix(col, uZenith, smoothstep(0.2, 0.95, vNdc.y));
+  }
   float sun = max(dot(dir, uSunDir), 0.0);
   col += vec3(0.8, 0.68, 1.0) * pow(sun, 12.0) * 0.3 * uSunGlow;
 
@@ -685,6 +693,7 @@ export class Renderer {
     gl.uniform3fv(this.uniform(this.sky, 'uHorizon'), atmosphere.horizon || [0.97, 0.72, 0.52]);
     gl.uniform3fv(this.uniform(this.sky, 'uNadir'), atmosphere.nadir || [0.065, 0.045, 0.1]);
     gl.uniform1f(this.uniform(this.sky, 'uSunGlow'), atmosphere.sunGlow ?? 1);
+    gl.uniform1f(this.uniform(this.sky, 'uCoverSunset'), atmosphere.coverSunset ? 1 : 0);
     gl.uniform1f(this.uniform(this.sky, 'uTime'), this.time);
     // Underground the sky is only ever seen through the vent torn in the roof, and the whole point
     // of that vent is that the purple starlight is still bright when it reaches the floor.

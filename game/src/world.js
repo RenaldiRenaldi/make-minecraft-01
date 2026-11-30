@@ -394,6 +394,8 @@ export class World {
       [isle.x - 1, isle.z - 1],
       [isle.x + 2, isle.z],
       [isle.x, isle.z + 2],
+      [isle.x - 2, isle.z - 1],
+      [isle.x + 1, isle.z - 2],
     ];
     for (const [x, z] of spots) {
       this.raw(Math.round(x), isle.top + 1, Math.round(z), ID.EMBER);

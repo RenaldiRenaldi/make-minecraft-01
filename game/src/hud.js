@@ -7,7 +7,7 @@
 // thing on the bar — are painted once when the bar is built, because their art never changes; only
 // the counts over them do.
 
-import { BLOCKS, CRUMBLE, HOTBAR, ID, UPGRADES } from './config.js';
+import { BEACON_EMBERS, HEARTS, BLOCKS, CRUMBLE, HOTBAR, ID, UPGRADES } from './config.js';
 
 /** Looking an id up is allowed to fail: a missing decoration must never break a frame. */
 const node = (id) => document.getElementById(id);
@@ -259,6 +259,9 @@ const NODE_IDS = {
   endTime: 'end-time',
   endEmbers: 'end-embers',
   upgradeList: 'upgrade-list',
+  hearts: 'hearts',
+  heartCount: 'heart-count',
+  emberCount: 'ember-count',
 };
 
 export class Hud {
@@ -267,6 +270,7 @@ export class Hud {
     this.el = {};
     for (const [name, id] of Object.entries(NODE_IDS)) this.el[name] = node(id);
     this.el.embers = Array.from(document.querySelectorAll('[data-ember]'));
+    this.el.heartIcons = Array.from(document.querySelectorAll('[data-heart]'));
 
     /** Last value written per field, so update() can skip unchanged writes. */
     this.memo = {};
@@ -535,6 +539,16 @@ export class Hud {
   }
 
   update(state) {
+    if (this.memo.hearts !== state.hearts) {
+      this.memo.hearts = state.hearts;
+      this.el.heartIcons.forEach((heart, index) => {
+        const empty = index >= state.hearts;
+        heart.classList.toggle('empty', empty);
+        heart.textContent = empty ? '♡' : '♥';
+      });
+      this.set('heartCount', this.el.heartCount, `${state.hearts}/${HEARTS}`);
+      this.el.hearts?.setAttribute('aria-label', `${state.hearts} of ${HEARTS} hearts remaining`);
+    }
     // Integrity is the twist, so its number drives a width, an ARIA value and three state classes.
     const pct = Math.max(0, Math.min(100, Math.round(state.integrity)));
     if (this.memo.pct !== pct) {
@@ -591,12 +605,13 @@ export class Hud {
           ? 'The beam is open'
           : charged
             ? 'Press E at the core'
-            : 'Mine embers, bridge out';
+            : `Mine ${state.maxEmbers} embers, bridge out`;
       }
     }
 
     if (this.memo.embers !== state.embers) {
       this.memo.embers = state.embers;
+      this.set('emberCount', this.el.emberCount, `Embers ${state.embers}/${state.maxEmbers}`);
       this.el.embers.forEach((pip, index) => {
         pip.classList.toggle('lit', index < state.embers);
       });
@@ -791,7 +806,7 @@ export class Hud {
     }
     if (this.el.endIntegrity) this.el.endIntegrity.textContent = `${Math.round(result.integrity)}%`;
     if (this.el.endTime) this.el.endTime.textContent = formatClock(result.time);
-    if (this.el.endEmbers) this.el.endEmbers.textContent = `${result.embers}/3`;
+    if (this.el.endEmbers) this.el.endEmbers.textContent = `${result.embers}/${BEACON_EMBERS}`;
     this.setBest(result.best);
   }
 }

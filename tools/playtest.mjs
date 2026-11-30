@@ -223,32 +223,81 @@
   const crumble = await run('({ collapsed: window.__game.crumble.collapsed, integrity: window.__game.world.integrity() })');
   record('crumble: edge blocks collapse and integrity falls', crumble.collapsed > 0 && crumble.integrity < 100, JSON.stringify(crumble));
 
-  // Win: stand at the beacon with three embers and press E.
+  // Win: stand at the beacon with all five embers and press E.
   await run(`(() => { const g = window.__game; const b = g.world.beacon;
-    g.embers = 3; g.player.pos = [b.x + 0.5, b.y - 2, b.z + 2.5]; g.player.vel = [0,0,0]; })()`);
+    for (const site of g.emberSites) g.breakBlock({ ...site, id: ${7} });
+    g.syncHud();
+    g.player.pos = [b.x + 0.5, b.y - 2, b.z + 2.5]; g.player.vel = [0,0,0]; })()`);
+  const charged = await run(`(() => ({ embers: window.__game.embers,
+    sitesTaken: window.__game.emberSites.every((site) => site.taken),
+    label: document.getElementById('ember-count').textContent,
+    lit: [...document.querySelectorAll('[data-ember]')].filter((pip) => pip.classList.contains('lit')).length }))()`);
+  record('collect: all five middle-isle embers fill the HUD', charged.embers === 5 && charged.sitesTaken
+    && charged.label === 'Embers 5/5' && charged.lit === 5, JSON.stringify(charged));
   await tap('KeyE', 'e');
   await advance(0.1);
   record('win: E at the beacon wins', (await run('window.__game.mode')) === 'end'
     && (await run("!document.getElementById('screen-end').classList.contains('hidden')")));
   record('win: card says Beacon lit', (await run("document.getElementById('end-kicker').textContent")) === 'Beacon lit');
+  record('win: card records all five embers', (await run("document.getElementById('end-embers').textContent")) === '5/5');
 
-  // Restart resets the run.
+  // Restart resets the win and returns all hearts and embers.
   await run("document.getElementById('restart-btn').click()");
   await sleep(600);
-  const again = await run('({ mode: window.__game.mode, integrity: Math.round(window.__game.world.integrity()), embers: window.__game.embers, planks: window.__game.counts[0] })');
-  record('restart: fresh keep', again.mode === 'play' && again.integrity === 100 && again.embers === 0 && again.planks > 0, JSON.stringify(again));
+  const again = await run('({ mode: window.__game.mode, integrity: Math.round(window.__game.world.integrity()), embers: window.__game.embers, hearts: window.__game.hearts, planks: window.__game.counts[0] })');
+  record('restart: fresh keep', again.mode === 'play' && again.integrity === 100 && again.embers === 0
+    && again.hearts === 3 && again.planks > 0, JSON.stringify(again));
 
-  // Lose by falling into the void.
-  await run('window.__game.player.pos[1] = 0.4;');
-  await advance(0.1);
-  record('lose: falling into the void ends the run', (await run('window.__game.mode')) === 'end'
-    && (await run('window.__game.outcome && window.__game.outcome.reason')) === 'void');
-  record('lose: card says you fell', (await run("document.getElementById('end-kicker').textContent")) === 'You fell');
-
-  // Restart again to prove the loop closes.
+  // Collapse remains an immediate loss, and restart recovers a new keep.
+  await run(`(() => { const g = window.__game;
+    for (const cell of g.world.crustCells) g.world.set(cell.x, cell.y, cell.z, 0);
+  })()`);
+  await advance(1 / 60);
+  record('lose: island collapse ends the run immediately', (await run('window.__game.mode')) === 'end'
+    && (await run('window.__game.outcome && window.__game.outcome.reason')) === 'collapse');
   await run("document.getElementById('restart-btn').click()");
   await sleep(500);
-  record('restart after loss: play again', (await run('window.__game.mode')) === 'play');
+  record('restart after collapse: play again', (await run('window.__game.mode')) === 'play');
+
+  // Three void falls each spend one heart. Every respawn has support and brief grace.
+  const fall = async () => run(`(() => {
+    const g = window.__game;
+    g.player.pos[1] = 0.4;
+    g.player.vel = [0, 0, 0];
+    g.update(1 / 60);
+    return {
+      mode: g.mode,
+      hearts: g.hearts,
+      grace: g.respawnGrace,
+      supported: g.world.isSolid(Math.floor(g.player.pos[0]), Math.floor(g.player.pos[1] - 1), Math.floor(g.player.pos[2])),
+      outcome: g.outcome && g.outcome.reason,
+    };
+  })()`);
+  const firstFall = await fall();
+  record('void fall 1: one heart lost and respawn on solid ground', firstFall.mode === 'play'
+    && firstFall.hearts === 2 && firstFall.grace > 0 && firstFall.supported, JSON.stringify(firstFall));
+  const protectedFall = await fall();
+  record('respawn grace: immediate repeat fall cannot spend another heart', protectedFall.mode === 'play'
+    && protectedFall.hearts === 2 && protectedFall.supported, JSON.stringify(protectedFall));
+  const heartHud = await run(`(() => ({ count: document.getElementById('heart-count').textContent,
+    empty: document.querySelectorAll('[data-heart].empty').length,
+    label: document.getElementById('hearts').getAttribute('aria-label') }))()`);
+  record('hearts HUD: lost life is visibly empty and announced', heartHud.count === '2/3'
+    && heartHud.empty === 1 && heartHud.label === '2 of 3 hearts remaining', JSON.stringify(heartHud));
+  await advance(2.1);
+  const secondFall = await fall();
+  record('void fall 2: second heart lost and respawn on solid ground', secondFall.mode === 'play'
+    && secondFall.hearts === 1 && secondFall.grace > 0 && secondFall.supported, JSON.stringify(secondFall));
+  await advance(2.1);
+  const thirdFall = await fall();
+  record('void fall 3: final heart ends the run', thirdFall.mode === 'end'
+    && thirdFall.hearts === 0 && thirdFall.outcome === 'void'
+    && (await run("document.getElementById('end-kicker').textContent")) === 'You fell', JSON.stringify(thirdFall));
+
+  // Restart after the three-heart loss to prove the loop closes.
+  await run("document.getElementById('restart-btn').click()");
+  await sleep(500);
+  record('restart after void loss: play again', await run('window.__game.mode === "play" && window.__game.hearts === 3'));
 
   record('no runtime faults during the run', errors.length === 0, errors.slice(0, 4).join(' | '));
 

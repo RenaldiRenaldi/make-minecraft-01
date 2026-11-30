@@ -42,14 +42,16 @@ export const CRUMBLE = {
   maxWarnings: 4,
   /** A block the player placed is safe from the crumble for this long, so repairs hold. */
   repairGrace: 12,
-  /** Falling below this height ends the run. */
+  /** Falling below this height costs one heart. */
   voidY: 1.5,
 };
 
 // The route wants a bridge from home out to the middle isle and a longer one on to the beacon,
 // plus repairs. 22 planks leaves room for one mistake without handing over the whole crossing.
 export const START = { planks: 22, dirt: 8, stone: 6 };
-export const BEACON_EMBERS = 3;
+export const BEACON_EMBERS = 5;
+export const HEARTS = 3;
+export const RESPAWN_GRACE = 2;
 export const BEST_KEY = 'skyfall-keep-best';
 
 /** One-time gold purchases. Their keys stay clear of movement and the numbered build bar. */

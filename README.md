@@ -16,7 +16,7 @@ There is no health meter. The **Island Integrity** percentage *is* your health.
 
 - Blocks on the rim crack **orange**, glow, hold for a breath, then drop into the void.
 - Every collapse removes a top-layer block and takes a bite out of the integrity bar.
-- Below 60% integrity the sky turns a burnt orange; below 30% it goes blood-red and the alarm runs.
+- Below 60% integrity the purple sky deepens toward dusk; below 30% it turns wounded magenta and the alarm runs.
 - A block you place over a wound repairs the edge, and it is safe for 12 seconds.
 - At 0% the keep is gone. Step into the void and you are gone sooner.
 

@@ -674,8 +674,8 @@ html, body {
     align-items: center;
     animation: fadeIn 0.4s ease;
     background:
-      radial-gradient(80% 70% at 22% 45%, rgba(6, 14, 20, 0.9) 0%, rgba(6, 14, 20, 0.55) 45%, rgba(6, 14, 20, 0.12) 75%),
-      linear-gradient(180deg, rgba(6, 14, 20, 0.35), rgba(6, 14, 20, 0.72));
+      radial-gradient(80% 70% at 22% 45%, rgba(6, 14, 20, 0.88) 0%, rgba(6, 14, 20, 0.5) 45%, rgba(6, 14, 20, 0.12) 68%, rgba(6, 14, 20, 0.02) 82%),
+      linear-gradient(180deg, rgba(6, 14, 20, 0.16), rgba(6, 14, 20, 0.44));
     display: flex;
     inset: 0;
     justify-content: center;
@@ -694,7 +694,7 @@ html, body {
 }
 
 .screen--end {
-    background: radial-gradient(90% 80% at 50% 45%, rgba(6, 14, 20, 0.78), rgba(6, 14, 20, 0.96));
+    background: radial-gradient(90% 80% at 50% 45%, rgba(6, 14, 20, 0.4), rgba(6, 14, 20, 0.62));
 }
 
 .screen--pause {
@@ -706,7 +706,7 @@ html, body {
     display: flex;
     flex-direction: column;
     gap: 18px;
-    width: min(660px, 92vw);
+    width: min(760px, 92vw);
 }
 
 .poster__kicker {
@@ -745,6 +745,18 @@ html, body {
     color: transparent;
     display: block;
     filter: drop-shadow(0 6px 24px rgba(255, 150, 70, 0.25));
+}
+
+.poster__headline {
+    color: var(--cream);
+    font-size: clamp(22px, 2.85vw, 36px);
+    font-weight: 900;
+    letter-spacing: 0.05em;
+    line-height: 1.14;
+    margin: 0;
+    max-width: 760px;
+    text-shadow: 0 4px 22px rgba(0, 0, 0, 0.75), 0 0 18px rgba(255, 180, 92, 0.35);
+    text-transform: uppercase;
 }
 
 .poster__lede {
@@ -1009,6 +1021,30 @@ html, body {
     }
     .hint {
       display: none;
+    }
+}
+
+@media (max-height: 480px) {
+    .screen {
+      padding: 3vh 5vw;
+    }
+    .poster {
+      gap: 10px;
+    }
+    .poster h1 {
+      font-size: clamp(34px, 9vw, 56px);
+    }
+    .poster__headline {
+      font-size: clamp(17px, 4.4vw, 26px);
+    }
+    /* A phone-height poster keeps the name, the one-line twist and the button; the paragraph and
+       the key list would only crowd the frame that the headline has to win. */
+    .poster__lede,
+    .poster .controls {
+      display: none;
+    }
+    .btn {
+      padding: 12px 26px;
     }
 }
 

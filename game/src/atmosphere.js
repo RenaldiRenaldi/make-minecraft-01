@@ -6,27 +6,27 @@
 import { CRUMBLE } from './config.js';
 
 const SKY_CLEAR = {
-  zenith: [0.075, 0.2, 0.32],
-  horizon: [0.97, 0.72, 0.52],
-  nadir: [0.065, 0.045, 0.1],
-  fog: [0.93, 0.76, 0.6],
+  zenith: [0.52, 0.3, 0.82],
+  horizon: [0.95, 0.62, 0.95],
+  nadir: [0.2, 0.11, 0.38],
+  fog: [0.8, 0.6, 0.92],
   sunGlow: 1,
 };
 
 const SKY_DUSK = {
-  zenith: [0.11, 0.115, 0.27],
-  horizon: [0.98, 0.5, 0.24],
-  nadir: [0.07, 0.03, 0.075],
-  fog: [0.9, 0.57, 0.4],
-  sunGlow: 0.9,
+  zenith: [0.42, 0.2, 0.7],
+  horizon: [0.88, 0.48, 0.85],
+  nadir: [0.16, 0.08, 0.3],
+  fog: [0.7, 0.46, 0.82],
+  sunGlow: 0.95,
 };
 
 const SKY_DANGER = {
-  zenith: [0.15, 0.045, 0.075],
-  horizon: [0.66, 0.14, 0.12],
-  nadir: [0.045, 0.008, 0.014],
-  fog: [0.5, 0.15, 0.13],
-  sunGlow: 0.45,
+  zenith: [0.38, 0.14, 0.6],
+  horizon: [0.86, 0.34, 0.62],
+  nadir: [0.14, 0.05, 0.22],
+  fog: [0.6, 0.28, 0.52],
+  sunGlow: 0.8,
 };
 
 /** One RGB triple, `t` of the way from `from` to `to`. */
@@ -54,11 +54,11 @@ function lerpSky(from, to, t) {
  * twenty blocks out. The torches that light it belong to the renderer, not to this palette.
  */
 export const CAVE = {
-  zenith: [0.05, 0.038, 0.03],
-  horizon: [0.11, 0.078, 0.05],
-  nadir: [0.02, 0.016, 0.014],
-  fog: [0.055, 0.042, 0.032],
-  sunGlow: 0.08,
+  zenith: [0.46, 0.26, 0.72],
+  horizon: [0.82, 0.5, 0.9],
+  nadir: [0.2, 0.11, 0.34],
+  fog: [0.12, 0.09, 0.18],
+  sunGlow: 0.4,
 };
 
 /** Underground has no alarm and no sun: just the haze and its own lights. */

@@ -683,13 +683,15 @@ export class Game {
    */
   updateTitleCamera() {
     const t = this.titleTime * 0.05;
-    const middle = ISLES.middle;
+    const home = ISLES.home;
+    // South-west of the keep, high enough that the purple sky fills the top of the poster and the
+    // whole island — tree, house, pig and broken rim — sits big on the right of the frame.
     const eye = [
-      middle.x + Math.cos(t) * 3.5,
-      31 + Math.sin(t * 0.7) * 1.0,
-      middle.z - 36 + Math.sin(t) * 3.5,
+      home.x - 13 + Math.cos(t) * 2.4,
+      36 + Math.sin(t * 0.7) * 0.8,
+      home.z - 24 + Math.sin(t) * 2.4,
     ];
-    this.camera = { eye, dir: this.dirBetween(eye, [middle.x + 20, 27, middle.z + 8]) };
+    this.camera = { eye, dir: this.dirBetween(eye, [home.x + 36, 27, home.z + 7]) };
   }
 
   /** Unit vector from a to b, with a safe fallback for a zero-length pair. */

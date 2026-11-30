@@ -139,7 +139,7 @@ const SHOTS = {
     ];
     for (const piece of pieces) game.world.set(piece.x, piece.y, piece.z, piece.id);
     game.debugFall(pieces);
-    for (const cube of game.crumble.blocks) cube.scale = 0.8;
+    for (const cube of game.crumble.blocks) cube.scale = 1.3;
     game.debugWarn([[34, 34], [34, 33], [33, 35], [34, 31], [33, 31], [34, 35], [34, 34], [34, 30]]
       .map(([x, z]) => ({ x, y: top, z })), 1);
   },
@@ -182,14 +182,23 @@ const SHOTS = {
       { x: 33, y: roofY - 1.2, z: 30.6, id: ID.STONE },
       { x: 32, y: roofY - 2.0, z: 31.0, id: ID.STONE },
     ]);
+    for (const cube of game.crumble.blocks) cube.scale = 1.3;
 
 
-    // Square on to the seam, then drive the pickaxe into its middle.
+    // Square on to the seam, then drive the pickaxe into its middle. The head tilts up a little so
+    // the cracked roof and its falling rock are in frame above the figures.
     facePoint(game.player, [seam.x + 0.5, seam.y + 0.5, seam.z + 0.5]);
+    game.player.pitch += 0.1;
     game.hit = { x: seam.x, y: seam.y, z: seam.z, id: ID.GOLD, normal: [-1, 0, 0] };
     game.mining = { key: keyOf(seam.x, seam.y, seam.z), progress: 0.84, stage: 3, id: ID.GOLD, cooldown: 0 };
     game.spawnDebris(seam.x, seam.y + 0.5, seam.z, ID.GOLD, 10, false);
     game.shotToast = '+1 Gold Ore';
+    // Trim the busy HUD for the mine shot: the stats strip and the controls card are non-essential
+    // here, so the frame reads cleanly at 512px. Integrity, beacon, gold (toast) and hotbar stay.
+    const statsCard = document.querySelector('.stats');
+    if (statsCard) statsCard.style.display = 'none';
+    const hintCard = document.getElementById('hint');
+    if (hintCard) hintCard.style.display = 'none';
     // syncHud paints the held item from the slot, so the highlighted SWORD slot and the cyan sword
     // in the hand are one decision rather than two.
     game.syncHud();
@@ -311,7 +320,7 @@ const SHOTS = {
     // Every cell was checked to be open air from this eye before it went in, so nothing is spawned
     // inside the rock and no terrain has to be carved away to make room for a falling block.
     game.debugFall(fall);
-    for (const cube of game.crumble.blocks) cube.scale = 1.2;
+    for (const cube of game.crumble.blocks) cube.scale = 1.4;
     game.spawnDebris(biteX, home.top - 0.5, biteZ, ID.DIRT, 9, false);
     for (const p of game.particles) {
       p.vx *= 0.35;

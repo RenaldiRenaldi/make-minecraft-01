@@ -787,12 +787,13 @@ export class Hud {
     this.prompt(null);
 
     const fell = result.reason === 'void';
+    const attacked = result.reason === 'zombie';
     if (this.el.endMark) {
       this.el.endMark.textContent = result.win ? '\u2726' : '\u2715';
       this.el.endMark.classList.toggle('bad', !result.win);
     }
     if (this.el.endKicker) {
-      this.el.endKicker.textContent = result.win ? 'Beacon lit' : fell ? 'You fell' : 'Keep lost';
+      this.el.endKicker.textContent = result.win ? 'Beacon lit' : fell ? 'You fell' : attacked ? 'Overrun' : 'Keep lost';
     }
     if (this.el.endTitle) {
       this.el.endTitle.textContent = result.win ? 'Keep saved' : 'The keep fell';
@@ -800,7 +801,9 @@ export class Hud {
     if (this.el.endText) {
       this.el.endText.textContent = result.win
         ? 'The beam bites through the haze and the keep holds. You bought the island another dawn.'
-        : fell
+        : attacked
+          ? 'The ashwalkers caught you. Keep your distance, strike with your sword, and rest to recover hearts.'
+          : fell
           ? 'One step too far past the edge, and the void took you whole. The keep is still falling without you.'
           : 'The last turf slipped away. Nothing is left to stand on, and nothing left to light.';
     }

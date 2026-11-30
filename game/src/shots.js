@@ -502,7 +502,9 @@ const SHOTS = {
     const card = screen.querySelector('.end-card');
     card.style.cssText = window.innerWidth <= 600
       ? 'width:205px;padding:12px;gap:9px;background:#0b192be6'
-      : 'width:300px;padding:24px;background:#0b192be6';
+      : 'width:370px;padding:24px;background:#0b192be6';
+
+    document.getElementById('end-title').style.fontSize = window.innerWidth <= 600 ? '52px' : '88px';
 
     // Another dawn, earned by the win. The existing moon, nebula and meteors are still rendered
     // by the live sky shader, through a honey/rose gradient instead of the title's violet dusk.
@@ -528,6 +530,8 @@ export async function stageShot(game, name) {
     game.begin();
   }
   game.freeze();
+  // Posed creatures below keep their original locations; live wave spawns must not enter a shot.
+  game.zombies = [];
   game.hud.el.held.classList.remove('swing', 'place');
   game.hud.el.toasts.innerHTML = '';
   // Starting a run announces itself, and a composed shot must not catch that banner mid-fade.

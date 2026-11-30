@@ -36,6 +36,13 @@ here — no sun, fog closing in at twenty blocks, four warm lights carrying the 
 far end a miner is still burning where the seam caught: flames climbing, embers lifting off him.
 The mine is scenery and a risk: the keep above keeps falling while you are below.
 
+Ashwalker waves grow every 40 seconds, starting with one slow creature. Later waves add enemies
+and health, with at most six active at once. Ember eyes and floating health bars make combat clear:
+select the sword with `9` and hold left click to strike. Every tool can fight, and the sword hits
+harder. Enemies spawn at least seven blocks away, wind up before striking, and take at most one
+heart per hit with three seconds of shared damage grace. Hearts recover after twelve safe seconds.
+The small map marks your position in white, remaining embers in gold, and the beacon with a star.
+
 ## Controls
 
 | Action | Input |

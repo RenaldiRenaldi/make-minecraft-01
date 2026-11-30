@@ -451,8 +451,8 @@ function paintTunic(g, x0, y0, rand) {
 }
 
 function paintZombieSkin(g, x0, y0, rand) {
-  fill(g, x0, y0, '#5a6b3a');
-  scatter(g, x0, y0, rand, ['#4e6032', '#6a7d46', '#435529', '#7a8f56'], 80, 2);
+  fill(g, x0, y0, '#887443');
+  scatter(g, x0, y0, rand, ['#665333', '#9d8d57', '#58613a', '#756137'], 80, 2);
   for (let i = 0; i < 4; i += 1) {
     g.fillStyle = 'rgba(30, 40, 16, 0.35)';
     g.fillRect(x0 + Math.floor(rand() * 28), y0 + Math.floor(rand() * 28), 3, 2);
@@ -555,6 +555,12 @@ export function createAtlas() {
     [TILE.ZOMBIE_SKIN, paintZombieSkin],
     [TILE.ZOMBIE_SHIRT, paintZombieShirt],
     [TILE.ZOMBIE_PANTS, paintZombiePants],
+    [TILE.ZOMBIE_EYE, (g, x, y) => {
+      fill(g, x, y, '#ff5a24');
+      g.fillStyle = '#fff336'; g.fillRect(x + 3, y + 3, 26, 26);
+      g.fillStyle = '#fff8c7'; g.fillRect(x + 6, y + 6, 20, 15);
+    }],
+    [TILE.ZOMBIE_MOUTH, (g, x, y) => fill(g, x, y, '#250e15')],
   ];
 
   for (const [index, paint] of painters) {

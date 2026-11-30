@@ -1218,3 +1218,6 @@ html, body {
       transition-duration: 0.05s !important;
     }
 }
+
+/* Victory copy should carry the result even against the close island panorama. */
+.screen--win .end-card h2 { font-size: clamp(52px, 7vw, 88px); font-weight: 900; }

@@ -102,6 +102,8 @@ export const TILE = {
   ZOMBIE_SKIN: 27,
   ZOMBIE_SHIRT: 28,
   ZOMBIE_PANTS: 29,
+  ZOMBIE_EYE: 30,
+  ZOMBIE_MOUTH: 31,
 };
 
 /** The ids the grid stores. Anything from PIG down is a prop and never enters the world array. */
@@ -135,6 +137,8 @@ export const ID = {
   ZOMBIE_PANTS: 26,
   PICKAXE: 27,
   SWORD: 28,
+  ZOMBIE_EYE: 29,
+  ZOMBIE_MOUTH: 30,
 };
 
 /**
@@ -165,6 +169,14 @@ export const MINE = {
  * charge the beacon, and the beacon core itself cannot be broken.
  */
 export const BLOCKS = {
+  [ID.ZOMBIE_EYE]: {
+    name: 'Ember eyes', top: TILE.ZOMBIE_EYE, side: TILE.ZOMBIE_EYE, bottom: TILE.ZOMBIE_EYE,
+    solid: false, glow: 1, drop: 0,
+  },
+  [ID.ZOMBIE_MOUTH]: {
+    name: 'Ashwalker sockets', top: TILE.ZOMBIE_MOUTH, side: TILE.ZOMBIE_MOUTH, bottom: TILE.ZOMBIE_MOUTH,
+    solid: false, glow: 0, drop: 0,
+  },
   [ID.GRASS]: {
     name: 'Turf', top: TILE.GRASS_TOP, side: TILE.GRASS_SIDE, bottom: TILE.DIRT,
     solid: true, glow: 0, drop: ID.DIRT,

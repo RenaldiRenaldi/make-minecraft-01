@@ -142,6 +142,11 @@ export class Sfx {
     this.tone(784, 0.24, 0.16, 0, 'sine', 0.08);
   }
 
+  wave() {
+    this.tone(180, 0.35, 0.18, 90, 'triangle');
+    this.tone(270, 0.45, 0.16, 90, 'triangle', 0.22);
+  }
+
   warn() {
     this.tone(240, 0.16, 0.12, -40, 'sawtooth');
   }

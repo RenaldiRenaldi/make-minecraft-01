@@ -63,7 +63,8 @@
     socket.send(JSON.stringify({ id, method, params }));
   });
   const run = async (expression) => {
-    const { result } = await rpc('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
+    const { result, exceptionDetails } = await rpc('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
+    if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
     return result.value;
   };
 
@@ -298,6 +299,58 @@
   await run("document.getElementById('restart-btn').click()");
   await sleep(500);
   record('restart after void loss: play again', await run('window.__game.mode === "play" && window.__game.hearts === 3'));
+
+  // Advance the actual live update path through waves; only the player is repositioned to safety.
+  const gentle = await run(`(() => { const g = window.__game;
+    return { wave: g.wave, count: g.zombies.length,
+      distance: Math.min(...g.zombies.map(z => z.spawnDistance)),
+      health: g.zombies[0]?.maxHealth, speed: g.zombies[0]?.speed };
+  })()`);
+  record('wave 1: lone slow enemy spawns at least seven blocks away', gentle.wave === 1
+    && gentle.count === 1 && gentle.distance >= 7 && gentle.health === 2 && gentle.speed < 1, JSON.stringify(gentle));
+  await run(`window.__game.player.pos = [34.5, 19, 30.5]; window.__game.player.vel = [0,0,0]; window.__game.hurtCooldown=200;`);
+  await advance(40.2);
+  const wave2 = await run(`(() => { const g = window.__game; g.render(); return {
+    wave: g.wave, count: g.zombies.length, hud: document.getElementById('tactical-hud').dataset.wave,
+    banner: document.getElementById('banner').textContent,
+    distances: g.zombies.filter(z => z.age < 1).map(z => Math.hypot(z.x-g.player.pos[0], z.z-g.player.pos[2])) };
+  })()`);
+  record('live escalation: wave 2, more enemies, HUD number and new-wave banner', wave2.wave === 2
+    && wave2.count === 2 && wave2.hud === '2' && wave2.banner.includes('Wave 2')
+    && wave2.distances.every(d => d >= 6.9), JSON.stringify(wave2));
+  await advance(40.2);
+  const wave3 = await run(`(() => { const g = window.__game; return { wave:g.wave,
+    count:g.zombies.length, tougher:g.zombies.some(z => z.maxHealth > 2 && z.speed > 0.65) }; })()`);
+  record('live escalation: wave 3 adds tougher enemies with bounded population', wave3.wave === 3
+    && wave3.count <= 6 && wave3.tougher, JSON.stringify(wave3));
+
+  // Fight a real wave enemy with real mouse input. Its damage must remain visible after one strike.
+  await run(`(() => { const g = window.__game; const z = g.zombies.find(z => z.maxHealth > 2);
+    g.zombies = [z]; z.x=32.5; z.z=30.5; z.y=19; z.age=4; z.stun=0;
+    g.player.pos=[30.5,19,30.5]; g.player.vel=[0,0,0]; g.slot=8; g.attackCooldown=0;
+    const eye=g.player.eye(); g.player.yaw=Math.PI/2;
+    g.player.pitch=Math.atan2(z.y+1-eye[1],2); g.syncHud();
+  })()`);
+  await mouseClick('left', 'mousePressed');
+  await advance(0.05);
+  await mouseClick('left', 'mouseReleased');
+  const struck = await run('({health:window.__game.zombies[0]?.health, max:window.__game.zombies[0]?.maxHealth})');
+  record('combat: real sword input drops enemy health by two', struck.health === 1 && struck.max === 3, JSON.stringify(struck));
+  await run(`(() => { const g=window.__game, z=g.zombies[0]; z.x=31.5; z.z=30.5;
+    z.stun=0; z.windup=0; g.hearts=3; g.hurtCooldown=0; g.respawnGrace=0; g.recovery=0; })()`);
+  await advance(1.1);
+  const hurt = await run('window.__game.hearts');
+  await advance(0.6);
+  const protectedHit = await run('window.__game.hearts');
+  record('combat fairness: a hit costs one heart, overlapping hits share grace', hurt === 2 && protectedHit === 2,
+    JSON.stringify({hurt, protectedHit}));
+  await run(`window.__game.zombies[0].health=0;`);
+  await advance(12.1);
+  const recovered = await run(`(() => { const g=window.__game; g.render(); return {
+    hearts:g.hearts, hud:document.getElementById('heart-count').textContent,
+    bars:document.getElementById('tactical-hud').getAttribute('aria-label') }; })()`);
+  record('recovery: hearts and character bar return together after a safe rest', recovered.hearts === 3
+    && recovered.hud === '3/3' && recovered.bars.includes('health 3 of 3'), JSON.stringify(recovered));
 
   record('no runtime faults during the run', errors.length === 0, errors.slice(0, 4).join(' | '));
 

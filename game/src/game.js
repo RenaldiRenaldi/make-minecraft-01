@@ -22,6 +22,7 @@ import { Crumble } from './crumble.js';
 import { Pig } from './pig.js';
 import { Miner } from './miner.js';
 import { Zombie } from './zombie.js';
+import { TacticalHud } from './tactical-hud.js';
 import { atmosphere, caveAtmosphere } from './atmosphere.js';
 
 /** The longest slice of time one frame may advance: a tab that slept gets one step, not ten. */
@@ -79,6 +80,7 @@ export class Game {
     this.input = input;
     this.sfx = sfx;
     this.seed = seed;
+    this.tacticalHud = new TacticalHud();
 
     this.mode = 'title';
     /** True while a screenshot stage is posed: the clock and all input are stopped. */
@@ -112,6 +114,13 @@ export class Game {
     // The mine's last shift, still burning at the seam. Scenery: nothing collides with him.
     this.miner = new Miner(this.world);
     this.zombie = new Zombie(this.world);
+    this.zombies = [];
+    this.wave = 1;
+    this.nextWave = 40;
+    this.waveBannerUntil = 0;
+    this.attackCooldown = 0;
+    this.hurtCooldown = 0;
+    this.recovery = 0;
     this.renderer.rebuildAll(this.world);
 
     this.counts = STARTING_COUNTS.slice();
@@ -244,7 +253,8 @@ export class Game {
     this.hud.setHudVisible(true);
     this.syncHud();
     this.hud.setBest(this.best);
-    this.hud.banner('Hold the keep', false);
+    this.startWave(1);
+    this.hud.toast('Sword: 9 + hold LMB · hearts recover after 12 safe seconds');
     this.hud.toast('Edge blocks glow orange before they fall');
     this.input.requestLock();
   }
@@ -342,7 +352,7 @@ export class Game {
     this.updateParticles(step);
     this.pig.update(step, this.player.pos);
     this.miner.update(step);
-    this.zombie.update(step);
+    this.updateZombies(step);
     this.underground = this.world.undergroundAt(this.player.eye());
     this.shake = Math.max(0, this.shake - step * 2.4);
     this.updateCrumble(step);
@@ -365,10 +375,91 @@ export class Game {
     this.updateHud(integrity);
   }
 
+  /** Bounded waves: distant supports only, no bodies blocking bridges or objectives. */
+  startWave(number) {
+    this.wave = number;
+    this.zombies = this.zombies.filter(z => z.health > 0 && z.age < 65);
+    const desired = Math.min(6, number);
+    const candidates = this.world.crustCells.map(c => ({ x: c.x + 0.5, y: c.y + 1, z: c.z + 0.5 }));
+    for (let x = this.world.mine.x0; x <= this.world.mine.x1; x++) for (const z of [29.5, 31.5]) {
+      candidates.push({ x: x + 0.5, y: this.world.mine.floor, z });
+    }
+    // Rotate a deterministic candidate order each wave; no random replays or impossible spawns.
+    const offset = number * 37 % candidates.length;
+    for (let i = 0; i < candidates.length && this.zombies.length < desired; i++) {
+      const spot = candidates[(i + offset) % candidates.length];
+      if (Math.hypot(spot.x - this.player.pos[0], spot.z - this.player.pos[2]) < 7
+        || Math.abs(spot.y - this.player.pos[1]) > 1.2
+        || this.zombies.some(z => Math.hypot(z.x - spot.x, z.z - spot.z) < 2)) continue;
+      const zombie = new Zombie(this.world, spot, number);
+      if (zombie.clear(spot.x, spot.y, spot.z)) {
+        zombie.spawnDistance = Math.hypot(spot.x - this.player.pos[0], spot.z - this.player.pos[2]);
+        this.zombies.push(zombie);
+      }
+    }
+    this.hud.banner(`Wave ${number} · ${number === 1 ? 'A lone ashwalker' : 'The ashwalkers stir'}`, true);
+    this.waveBannerUntil = this.time + 2.5;
+    this.sfx.wave();
+  }
+
+  updateZombies(dt) {
+    if (this.time >= this.nextWave) {
+      this.startWave(this.wave + 1);
+      this.nextWave += 40;
+    }
+    this.hurtCooldown = Math.max(0, this.hurtCooldown - dt);
+    this.recovery += dt;
+    if (this.hearts < HEARTS && this.recovery >= 12) {
+      this.hearts++; this.recovery = 0;
+      this.sfx.ember(); this.hud.toast('A heart recovered');
+    }
+    this.zombies = this.zombies.filter(z => z.health > 0 && z.age < 65
+      && this.world.isSolid(Math.floor(z.x), Math.floor(z.y - 0.1), Math.floor(z.z)));
+    for (const zombie of this.zombies) {
+      zombie.update(dt, this.player.pos);
+      const close = Math.hypot(zombie.x - this.player.pos[0], zombie.z - this.player.pos[2]) < 1.4
+        && Math.abs(zombie.y - this.player.pos[1]) < 1;
+      // A visible wind-up plus shared grace prevents overlapping enemies taking multiple hearts.
+      zombie.windup = close && zombie.stun <= 0 ? zombie.windup + dt : 0;
+      if (zombie.age < 3 || zombie.windup < 1 || this.hurtCooldown > 0 || this.respawnGrace > 0) continue;
+      this.hearts = Math.max(0, this.hearts - 1);
+      this.hurtCooldown = 3; this.recovery = 0; zombie.windup = 0; zombie.stun = 1;
+      this.hud.flash(); this.sfx.deny();
+      this.hud.banner('Ashwalker hit · back away and strike', true);
+      if (this.hearts === 0) { this.updateHud(this.world.integrity()); this.finish(false, 'zombie'); break; }
+    }
+  }
+
+  strikeZombie(dt) {
+    this.attackCooldown = Math.max(0, this.attackCooldown - dt);
+    if (!this.input.buttons[0]) return false;
+    const eye = this.player.eye(), dir = this.player.lookDir();
+    const wall = this.target();
+    const target = this.zombies.map(z => {
+      const delta = [z.x - eye[0], z.y + 1 - eye[1], z.z - eye[2]];
+      const along = delta.reduce((sum, n, i) => sum + n * dir[i], 0);
+      const across = Math.hypot(...delta.map((n, i) => n - along * dir[i]));
+      return { z, along, across };
+    }).filter(t => t.z.health > 0 && t.along > 0 && t.along < 3.4 && t.across < 0.65
+      && (!wall || wall.distance > t.along - 0.3)).sort((a, b) => a.along - b.along)[0];
+    if (!target) return false;
+    this.hud.setCrosshair(true);
+    if (this.attackCooldown > 0) return true;
+    this.attackCooldown = 0.45;
+    const zombie = target.z;
+    zombie.health = Math.max(0, zombie.health - (HOTBAR[this.slot] === ID.SWORD ? 2 : 1));
+    zombie.stun = 0.8; zombie.windup = 0;
+    this.hud.swing(); this.sfx.mine(3);
+    this.spawnDebris(zombie.x, zombie.y + 1, zombie.z, ID.ZOMBIE_SHIRT, 5, false);
+    if (zombie.health === 0) this.hud.toast('Ashwalker defeated');
+    return true;
+  }
+
   /** A fall spends one life; preserve the run and find solid, clear ground before returning. */
   fallIntoVoid() {
     if (this.respawnGrace <= 0) {
       this.hearts = Math.max(0, this.hearts - 1);
+      this.recovery = 0;
       this.hud.flash();
       this.sfx.deny();
       this.hud.banner(`Heart lost · ${this.hearts} of ${HEARTS} left`, true);
@@ -439,7 +530,7 @@ export class Game {
         this.shake = 0.7;
         this.hud.flash();
         this.sfx.collapse();
-        this.hud.banner('Edge collapsed', true);
+        if (this.time >= this.waveBannerUntil) this.hud.banner('Edge collapsed', true);
       },
     });
   }
@@ -529,6 +620,7 @@ export class Game {
   }
 
   updateMining(dt) {
+    if (this.strikeZombie(dt)) { this.resetMining(); this.hit = null; return; }
     const hit = this.target();
     this.hit = hit;
     const mining = this.mining;
@@ -883,6 +975,7 @@ export class Game {
       embers: this.embers,
       maxEmbers: BEACON_EMBERS,
       hearts: this.hearts,
+      wave: this.wave,
       gold: this.gold,
       upgrades: this.upgrades,
       swiftPickRemaining: this.swiftPickRemaining,
@@ -986,6 +1079,7 @@ export class Game {
 
     const cubes = this.crumble.fallingCubes();
     cubes.push(...this.pig.cubes());
+    cubes.push(...this.zombies.flatMap(zombie => zombie.cubes()));
     const lights = [];
 
     if (cave) {
@@ -1001,7 +1095,6 @@ export class Game {
         lights.push({ x: torch.x, y: torch.y + 0.2, z: torch.z, range: 7.4, color: [1.0, 0.78, 0.5] });
       }
       cubes.push(...this.miner.cubes());
-      cubes.push(...this.zombie.cubes());
       lights.push(this.miner.light());
     }
 
@@ -1037,6 +1130,7 @@ export class Game {
       moon: this.shotMoon || null,
       clouds: this.clouds,
     });
+    this.tacticalHud.draw(this);
   }
 
   // -------------------------------------------------------------------------------------------
@@ -1135,6 +1229,7 @@ export class Game {
     this.zombie.y = this.world.mine.floor;
     this.zombie.yaw = yaw;
     this.zombie.phase = 0.7;
+    this.zombies = [this.zombie];
   }
 
   /** Place the pig for a staged shot: same live entity, just standing where the frame needs it. */

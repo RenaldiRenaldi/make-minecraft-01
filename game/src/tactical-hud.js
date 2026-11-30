@@ -1,7 +1,7 @@
 import { HEARTS, ID } from './config.js';
 import { raycast } from './world.js';
 
-// One transparent canvas for clean, camera-facing bars and a small navigation map.
+// A transparent overlay canvas carrying camera-facing health bars and the small navigation map.
 export class TacticalHud {
   constructor() {
     this.canvas = document.createElement('canvas');

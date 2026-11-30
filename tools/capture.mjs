@@ -1,9 +1,9 @@
-// Screenshot capture for SKYFALL KEEP.
+// Screenshot capture for EMBERKEEP.
 //
-// The game stages its own frames: load game/index.html with ?shot=<name>&seed=<n> and the staging
-// code in game/src/shots.js poses the live run — real player, real HUD, real crumble warnings —
-// then freezes the clock and sets window.__shotReady. This tool is only the shutter: it serves
-// nothing, decides no composition, and touches no game state of its own.
+// The game stages its own frames: load game/index.html with ?shot=<name>&seed=<n>, and the staging
+// code in game/src/shots.js poses the live run — real player, real HUD, real crumble warnings — then
+// freezes the clock and sets window.__shotReady. This tool is merely the shutter: it serves nothing,
+// decides no composition, and alters no game state of its own.
 //
 // It drives a headless Chromium over the DevTools Protocol, asks for one JPEG per entry in
 // shots.json at the exact size the entry gate allows, and refuses to leave a file that breaks the
@@ -26,7 +26,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..');
 
 // ---------------------------------------------------------------------------------------------
-// Options. Everything has a default that produces the shipped screenshots.
+// Options. Every default produces the shipped screenshots.
 
 const argv = process.argv.slice(2);
 const flag = (name, fallback) => {

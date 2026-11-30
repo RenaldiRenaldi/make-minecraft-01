@@ -1,22 +1,22 @@
 // The WebGL view of the keep.
 //
-// Six small programs do all of the drawing: a gradient sky with a sun, the voxel chunks, the molten
-// crack overlay, the beacon beam and clouds as camera-facing sprites, and one flat-colour line pass
-// for the block under the crosshair. There is no 3D library and no texture file: the atlas, the
-// cloud sprite and the beam are all painted in code by textures.js and this file.
+// Six small programs handle all drawing: a gradient sky with a sun, the voxel chunks, the molten crack
+// overlay, the beacon beam and clouds as camera-facing sprites, and a flat-colour line pass for the
+// block under the crosshair. No 3D library and no texture file: the atlas, the cloud sprite and the
+// beam are all painted in code by textures.js and this file.
 //
-// Two things are worth knowing before reading the draw path:
-//   * a chunk is one static vertex buffer, rebuilt only when the world marks it dirty, so the cost
-//     of a collapse is the few chunks the bite touched and nothing else;
-//   * every uniform location and attribute slot is looked up once in the constructor. Those calls
-//     are synchronous round-trips into the driver, and asking for them per frame was the single
-//     most expensive thing this renderer did.
+// Two things matter when reading the draw path:
+//   * a chunk is a single static vertex buffer, rebuilt only when the world marks it dirty, so a
+//     collapse costs the few chunks the bite touched and nothing else;
+//   * every uniform location and attribute slot is resolved once in the constructor. Those calls
+//     are synchronous round-trips into the driver, and querying them per frame was the single most
+//     expensive thing this renderer did.
 
 import { BLOCKS, CHUNK, TILE } from './config.js';
 import { billboardBasis, invert, lookAt, mat4, modelMatrix, multiply, perspective } from './math3d.js';
 import { FLOATS_PER_VERTEX, buildBlockCube, buildChunk, buildCube } from './mesher.js';
 
-/** Five lights is enough for a tunnel's torches, the miner's fire and one shaft of sky, and still
+/** Five lights cover a tunnel's torches, the miner's fire and one shaft of sky, and still stay
  * cheap enough for a software rasteriser. */
 const MAX_LIGHTS = 5;
 

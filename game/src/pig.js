@@ -1,6 +1,6 @@
-// The keep's one ambient pig: a blocky body, snout, ears, eyes and four legs, drawn through the same
-// cube path as the falling blocks so it belongs to the same world. It has no needs and no
-// pathfinding — it walks a few blocks, stops, looks around, walks again, and never leaves the isle.
+// The keep's lone ambient pig: a blocky body, snout, ears, eyes and four legs, drawn through the same
+// cube path as the falling blocks, so it belongs to the same world. It has no needs and no pathfinding
+// — it walks a few blocks, stops, looks around, walks again, and never leaves the isle.
 
 import { ID, ISLES } from './config.js';
 import { makeRng } from './random.js';
@@ -41,7 +41,7 @@ export class Pig {
     return this.world.isSolid(cellX, this.home.top, cellZ);
   }
 
-  /** Pick somewhere to walk that is on the isle, outside the house, over solid turf. */
+  /** Pick somewhere on the isle, outside the house and over solid turf. */
   pickTarget() {
     for (let tryCount = 0; tryCount < 10; tryCount += 1) {
       const heading = this.rng() * Math.PI * 2;
@@ -61,7 +61,7 @@ export class Pig {
 
   update(dt, playerPos = null) {
     if (this.timer > 0) {
-      // Resting: bleed the walk speed off, sway gently, and choose somewhere new once the timer ends.
+      // Resting: bleed off the walk speed, sway gently, and choose a new spot when the timer ends.
       this.timer -= dt;
       this.speed += (0 - this.speed) * Math.min(1, dt * 8);
       this.phase += dt * 0.8;
@@ -82,7 +82,7 @@ export class Pig {
         this.speed += (WALK_SPEED - this.speed) * Math.min(1, dt * 5);
         const strideX = Math.sin(this.yaw) * this.speed * dt;
         const strideZ = Math.cos(this.yaw) * this.speed * dt;
-        // Look three strides ahead before moving: turf there or not decides whether this step lands.
+        // Look three strides ahead before moving: whether there is turf there decides the step.
         if (this.solidGround(this.x + strideX * 3, this.z + strideZ * 3)) {
           this.x += strideX;
           this.z += strideZ;

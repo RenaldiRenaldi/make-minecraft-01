@@ -1,9 +1,9 @@
-// Seeded randomness for the whole game. One seed drives the keep's terrain, the order the rim
-// crumbles in and the cloud field, so a repeated seed (or a screenshot URL) stages the same world.
+// Seeded randomness for the entire keep. One seed drives the terrain, the rim's crumble order and the
+// cloud field, so replaying a seed — or loading a screenshot URL — stages the very same world.
 
 /**
- * FNV-1a over UTF-16 code units. Only ever used to turn a seed word or a stream name into a
- * 32-bit number, so the exact hash constant matters but the width does not.
+ * FNV-1a over UTF-16 code units. It is only ever used to fold a seed word or stream name into a
+ * 32-bit number, so the width of the hash matters less than its reproducibility.
  */
 export function hashSeed(text) {
   const input = String(text);
@@ -15,9 +15,9 @@ export function hashSeed(text) {
 }
 
 /**
- * Turn a ?seed= value into a number. Whole positive numbers are kept as they are — ?seed=7 is the
+ * Turn a ?seed= value into a number. Whole positive numbers pass straight through — ?seed=7 is the
  * keep in every screenshot — and anything else is hashed, so ?seed=glasskeep is a shareable world
- * that rebuilds identically every time.
+ * that rebuilds the same way every time.
  */
 export function parseSeed(value, fallback = 7) {
   if (value === undefined || value === null || value === '') return fallback;
@@ -27,8 +27,8 @@ export function parseSeed(value, fallback = 7) {
 }
 
 /**
- * Mulberry32. A 32-bit state stepping through one multiply, with a few conveniences hung off the
- * returned function: range() for floats, int() for inclusive integers, pick() and chance().
+ * Mulberry32: one 32-bit state advanced by an add and a multiply. The returned function carries
+ * range() for floats, int() for inclusive integers, pick() and chance().
  */
 export function makeRng(seed) {
   let state = seed >>> 0;
@@ -51,17 +51,17 @@ export function makeRng(seed) {
 }
 
 /**
- * A side stream named for its job: forkRng(seed, 'mine') draws from its own sequence, so adding a
- * feature that needs random numbers never shifts the terrain a seed already produces.
+ * A named side stream. forkRng(seed, 'mine') walks its own sequence, so a later feature that needs
+ * random numbers cannot shift the terrain an existing seed already produces.
  */
 export function forkRng(seed, label) {
   return makeRng((seed ^ hashSeed(label)) >>> 0);
 }
 
 /**
- * Smooth 2D value noise: a shuffled 256-entry table (doubled so lookups never wrap by hand), a
- * fade curve on the fractional part and a bilinear blend of the four corners. Stable per seed and
- * plenty for a ragged island outline.
+ * Smooth 2D value noise: a shuffled 256-entry table (doubled so lookups never wrap by hand), a fade
+ * curve on the fractional part, and a bilinear blend of the four cell corners. Stable per seed and
+ * more than enough for a ragged island outline.
  */
 export function valueNoise(seed) {
   const rng = makeRng(seed);
@@ -93,8 +93,8 @@ export function valueNoise(seed) {
 }
 
 /**
- * Three octaves of the noise above, rescaled to [-1, 1]. The small high-frequency octave keeps a
- * coastline from looking like three smooth arcs when it is only a few pixels wide.
+ * Three octaves of valueNoise rescaled to [-1, 1]. The fine octave keeps a coastline from reading
+ * as three smooth arcs when it is only a few pixels wide on screen.
  */
 export function fbm2(noise, x, z) {
   const coarse = noise(x, z);

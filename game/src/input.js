@@ -1,6 +1,6 @@
-// One place for keyboard and mouse: held keys, the two mouse buttons, per-frame look deltas, wheel
-// notches and a queue of discrete key presses. Taps are queued rather than polled so a quick press
-// between two frames is never dropped, and every held input is released when focus disappears.
+// A single home for keyboard and mouse: held keys, both mouse buttons, per-frame look deltas, wheel
+// notches and a queue of discrete presses. Taps are queued instead of polled, so a quick press between
+// two frames is never lost, and every held input is released when focus disappears.
 
 const PREVENTED_KEYS = [
   'Space', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE', 'KeyM',
@@ -25,7 +25,7 @@ export class Input {
 
     window.addEventListener('keydown', (event) => {
       const tag = event.target && event.target.tagName;
-      // Typing in a field, a browser shortcut or a key held down for repeat is not a game action.
+      // Typing in a field, a browser shortcut or a held-down repeat is not a game action.
       if (tag === 'INPUT' || tag === 'TEXTAREA' || event.metaKey || event.ctrlKey) return;
       if (event.repeat) return;
       this.keys.add(event.code);
@@ -100,8 +100,8 @@ export class Input {
   }
 
   /**
-   * Forget every key, button, delta and queued press. Called when focus is lost (so no pickaxe
-   * keeps swinging) and when the overlay takes over (so a stray key cannot fire into a card).
+   * Forget every key, button, delta and queued press. Called when focus is lost (so no pickaxe keeps
+   * swinging) and when the overlay takes over (so a stray key cannot fire into a card).
    */
   release() {
     this.keys.clear();

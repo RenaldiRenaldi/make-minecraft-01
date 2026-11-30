@@ -1,14 +1,14 @@
-// SKYFALL KEEP — the run itself: rules, clock, bag and outcome.
+// The run itself: rules, clock, bag and outcome.
 //
-// This file owns everything that happens between pressing Play and the end card: the seven build
-// slots and the counts behind them, the pickaxe and the hammer, the five embers on the middle
-// isle, the gold under the keep, the two ways to lose and the one way to win. Rendering belongs to
-// renderer.js, the interface to hud.js and the collapse clock to crumble.js; what lives here is
-// only the rules that tie those three together.
+// This file owns everything from pressing Play to the end card: the seven build slots and the counts
+// behind them, the pickaxe and the hammer, the five embers on the middle isle, the gold beneath the
+// keep, the two ways to lose and the single way to win. Rendering belongs to renderer.js, the
+// interface to hud.js and the collapse clock to crumble.js; here live only the rules tying all three
+// together.
 //
 // Two conventions hold throughout:
-//   * every helper takes seconds, never frames, and a stalled tab's delta is clamped before it is
-//     used, so a backgrounded page cannot fast-forward a run when the player comes back to it;
+//   * every helper takes seconds, never frames, and a stalled tab's delta is clamped before use,
+//     so a backgrounded page cannot fast-forward a run when the player comes back to it;
 //   * a staged screenshot (?shot=) drives the same functions as live play — freeze() stops the
 //     clock and nothing else. No frame in this game is drawn from invented state.
 

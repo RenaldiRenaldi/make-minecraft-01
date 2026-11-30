@@ -1,11 +1,11 @@
-// SKYFALL KEEP's interface lives here: the cards, the pips, the captions and the two painted
-// canvases. index.html carries the layout, this module fills it in, flips the state classes and
-// runs the title, pause and end screens.
+// The keep's interface lives here: the cards, the pips, the captions and the two painted canvases.
+// index.html owns the layout; this module fills it in, flips the state classes and runs the title,
+// pause and end screens.
 //
-// The frame is kept cheap twice over. Every write goes through a small memo, so a label that has
-// not moved does not touch the DOM at all. And the seven isometric block icons — the only expensive
-// thing on the bar — are painted once when the bar is built, because their art never changes; only
-// the counts over them do.
+// Frames stay cheap in two ways. Every write passes through a small memo, so a label that has not
+// changed never touches the DOM. And the seven isometric block icons — the bar's only expensive
+// element — are painted once when the bar is built, since their art never changes; only the counts
+// over them do.
 
 import { BEACON_EMBERS, HEARTS, BLOCKS, CRUMBLE, HOTBAR, ID, UPGRADES } from './config.js';
 
@@ -25,9 +25,9 @@ export function formatClock(seconds) {
 }
 
 /**
- * One block as a little cube seen from the corner: a lozenge on top, a shaded cheek on the left and
- * a lit one on the right. Each cheek carries a squeezed copy of its atlas tile, clipped to the
- * parallelogram. The result is a fresh canvas, safe for the caller to keep.
+ * One block drawn as a little cube seen from the corner: a lozenge on top, a shaded cheek on the
+ * left and a lit one on the right. Each cheek carries a squeezed copy of its atlas tile, clipped to
+ * the parallelogram. Returns a fresh canvas the caller may keep.
  */
 export function isoBlock(atlas, id, size = 96) {
   const canvas = document.createElement('canvas');

@@ -1,21 +1,21 @@
-// SKYFALL KEEP's matrix kit, written for WebGL's column-major uniform layout. Six routines: an
-// identity, a product, a symmetric perspective, a right-handed look-at, a cofactor inverse (the sky
-// shader walks its view rays with it) and the small TRS builder the props use. Nothing is allocated
-// per frame except by the caller; every routine writes into a Float32Array it is handed.
+// EMBERKEEP's compact matrix toolkit, laid out for WebGL's column-major uniforms: identity, product,
+// symmetric perspective, right-handed look-at, cofactor inverse (the sky shader walks view rays with
+// it) and a TRS builder for props. Nothing allocates per frame beyond the caller's own buffers; each
+// result is written into a Float32Array passed in.
 
-/** An identity matrix in a fresh buffer. */
+/** A fresh identity matrix. */
 export function mat4() {
-  const id = new Float32Array(16);
-  id[0] = 1;
-  id[5] = 1;
-  id[10] = 1;
-  id[15] = 1;
-  return id;
+  const out = new Float32Array(16);
+  out[0] = 1;
+  out[5] = 1;
+  out[10] = 1;
+  out[15] = 1;
+  return out;
 }
 
 /**
- * target = left * right, column-major, so the caller can build projection * view in the order WebGL
- * expects. Each column of the right factor is spread over the four columns of the left one.
+ * target = left * right in column-major order, so projection * view can be assembled in the order
+ * WebGL expects. Each column of the right factor is spread across the four columns of the left.
  */
 export function multiply(target, left, right) {
   const l00 = left[0], l01 = left[1], l02 = left[2], l03 = left[3];
@@ -35,7 +35,7 @@ export function multiply(target, left, right) {
   return target;
 }
 
-/** Symmetric-frustum perspective. fovY is the full vertical field of view, in radians. */
+/** Symmetric-frustum perspective; fovY is the full vertical field of view in radians. */
 export function perspective(target, fovY, aspect, near, far) {
   const focal = 1 / Math.tan(fovY / 2);
   const depth = 1 / (near - far);
@@ -48,15 +48,15 @@ export function perspective(target, fovY, aspect, near, far) {
   return target;
 }
 
-/** A right-handed view matrix for an eye looking at a centre, with an up hint. */
+/** Right-handed view matrix looking from eye toward centre, with up as the orientation hint. */
 export function lookAt(target, eye, centre, up) {
   let vzx = eye[0] - centre[0];
   let vzy = eye[1] - centre[1];
   let vzz = eye[2] - centre[2];
   let vlen = Math.hypot(vzx, vzy, vzz);
   if (vlen < 1e-6) {
-    // Eye and centre coincide, so there is no forward axis to normalise: aim down -Z rather than
-    // divide by zero and hand the shader a NaN basis.
+    // Eye and centre coincide, so there is no forward axis to normalise. Aim down -Z instead of
+    // dividing by zero and handing the shader a NaN basis.
     vzx = 0; vzy = 0; vzz = -1;
   } else {
     vzx /= vlen; vzy /= vlen; vzz /= vlen;
@@ -68,7 +68,7 @@ export function lookAt(target, eye, centre, up) {
   let vxz = up[0] * vzy - up[1] * vzx;
   vlen = Math.hypot(vxx, vxy, vxz);
   if (vlen < 1e-6) {
-    // Straight up or straight down: any horizontal axis serves as right.
+    // Looking straight up or down: any horizontal axis will do as right.
     vxx = 1; vxy = 0; vxz = 0;
     vlen = 1;
   }
@@ -89,7 +89,7 @@ export function lookAt(target, eye, centre, up) {
   return target;
 }
 
-/** target = source^-1 by cofactor expansion; a singular source zeroes the target and returns null. */
+/** target = source^-1 by cofactor expansion. A singular source is zeroed and reported as null. */
 export function invert(target, source) {
   const s00 = source[0], s01 = source[1], s02 = source[2], s03 = source[3];
   const s10 = source[4], s11 = source[5], s12 = source[6], s13 = source[7];
@@ -136,12 +136,12 @@ export function invert(target, source) {
 }
 
 /**
- * Right and up axes for a quad that faces the camera along dir — the cloud billboards call this.
- * They are derived from the look direction rather than read off a view matrix, so a billboard stays
- * square to the camera however the view was assembled.
+ * Right and up axes for a camera-facing quad along dir. The cloud billboards use this: the axes are
+ * derived from the look direction itself, so a billboard stays square to the camera regardless of
+ * how the view matrix was assembled.
  */
 export function billboardBasis(right, up, dir) {
-  // right = normalize(worldUp x dir), up = dir x right.
+  // right = normalize(worldUp x dir); up = dir x right.
   const hx = dir[2];
   const hz = -dir[0];
   const hlen = Math.hypot(hx, hz);
@@ -161,9 +161,9 @@ export function billboardBasis(right, up, dir) {
 }
 
 /**
- * Translation, rotation and scale, with R = Ry * Rx * Rz and the three scale factors sitting on the
- * columns. Highlight box, beacon beam, cracks and falling blocks are all axis-aligned, so the
- * no-rotation case skips the six trig calls entirely.
+ * Translation, rotation and scale, with R = Ry * Rx * Rz and the scale factors on the columns.
+ * Highlight boxes, the beacon beam, cracks and falling blocks are all axis aligned, so the
+ * no-rotation path skips the six trigonometric calls.
  */
 export function modelMatrix(target, x, y, z, sx = 1, sy = 1, sz = 1, rx = 0, ry = 0, rz = 0) {
   if (rx === 0 && ry === 0 && rz === 0) {

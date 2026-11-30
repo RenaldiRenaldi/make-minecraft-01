@@ -1,9 +1,9 @@
-// SKYFALL KEEP — the hand-in entry point (Node 22+, standard library only).
+// EMBERKEEP — the hand-in entry point (Node 22+, standard library only).
 //
-// game/ is the whole game as static files: index.html plus ES modules and a stylesheet, with no
+// game/ is the complete game as static files: index.html plus ES modules and a stylesheet, with no
 // network request. This program copies game/ and screenshots/ from beside itself into the output
-// directory, measures them against the scorer's caps, and writes dossier.json with make.fun's
-// vendored dossier library.
+// folder, measures them against the scorer's caps, and writes dossier.json using make.fun's vendored
+// dossier library.
 //
 // Play locally with `node serve.ts` and open http://localhost:8080. Outside the grader's container
 // MAKEFUN_OUTPUT_DIR stands in for /output:

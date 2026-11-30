@@ -1,6 +1,7 @@
-// The player is a box 0.6 wide and 1.74 tall with two jumps. Movement accelerates toward a wished
-// velocity, collisions are sampled per axis in short steps, and a 0.56 step-up keeps a plank laid
-// level with the turf from stopping a walk dead. The camera rides at eye height with a light bob.
+// The miner's body: a box 0.6 wide and 1.74 tall, with two jumps. Movement accelerates toward a
+// wished velocity, collision is sampled per axis in short slices, and a 0.56 step-up lets a plank set
+// level with the turf be walked onto rather than stopping the body dead. The camera rides at eye
+// height with a light walk bob.
 
 import { ISLES, PLAYER } from './config.js';
 
@@ -19,7 +20,7 @@ export class Player {
     this.spawn();
   }
 
-  /** Put the body west of the keep-house, facing across the tree and the house to the beacon. */
+  /** Stand west of the keep-house, facing across the tree and house toward the beacon. */
   spawn() {
     const home = ISLES.home;
     const x = Math.floor(home.x - 4) + 0.5;
@@ -56,7 +57,7 @@ export class Player {
     return false;
   }
 
-  /** One block of lip must never stop a walk: lift the body 0.56 and carry on. */
+  /** One block of lip must never stop a walk: lift the body 0.56 and continue. */
   stepUp(dx, dz) {
     const [x, y, z] = this.pos;
     if (!this.grounded) return false;
@@ -69,7 +70,7 @@ export class Player {
     return true;
   }
 
-  /** Move along a single axis in steps short enough that no block is skipped through. */
+  /** Move along one axis in slices short enough that no block can be skipped through. */
   moveAxis(axis, amount) {
     if (amount === 0) return false;
     const count = Math.max(1, Math.ceil(Math.abs(amount) / 0.2));
@@ -103,7 +104,7 @@ export class Player {
       wishZ /= wishLen;
     }
 
-    // Accelerate toward the wished velocity, quicker on the ground than in the air.
+    // Accelerate toward the wished velocity, faster on the ground than in the air.
     const topSpeed = controls.sprint ? PLAYER.sprint : PLAYER.walk;
     const increase = (this.grounded ? PLAYER.accel : PLAYER.airAccel) * dt;
     const wantX = wishX * topSpeed - this.vel[0];
@@ -130,7 +131,7 @@ export class Player {
     this.moveAxis(0, this.vel[0] * dt);
     this.moveAxis(2, this.vel[2] * dt);
 
-    // A ledge can leave the body a hair above the ground: probe just below it, but only while
+    // A ledge can leave the body a hair above the ground. Probe just below it, but only while
     // falling, or a jump would re-ground instantly and hand both jumps back.
     if (!this.grounded && this.vel[1] < -0.05) {
       if (this.collides(this.pos[0], this.pos[1] - 0.06, this.pos[2])) {
@@ -146,7 +147,7 @@ export class Player {
       this.coyote = Math.max(0, this.coyote - dt);
     }
 
-    // A jump pressed a hair before touchdown is remembered so ledge jumps feel fair instead of
+    // A jump pressed a hair before touchdown is remembered, so ledge jumps feel fair rather than
     // frame-perfect. The buffer is spent only when a jump can really happen.
     if (controls.jumpQueued) {
       controls.jumpQueued = false;

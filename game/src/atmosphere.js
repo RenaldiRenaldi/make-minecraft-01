@@ -1,12 +1,12 @@
-// Sky and fog, which are really a second HUD: the weather reports the keep's condition. Above 60%
-// integrity the sky is a bright pink-purple; from 60% down to 30% it deepens toward dusk; under 30%
-// it turns wounded magenta and the alarm runs. Fog is mixed from the same palette so the horizon and
-// the islands never disagree, and the sun glow fades as the keep does.
+// Sky and fog, which amount to a second HUD: the weather reports the keep's condition. Above 60%
+// integrity the sky is bright pink-purple; between 60% and 30% it deepens toward dusk; below 30% it
+// turns wounded magenta and the alarm runs. Fog mixes from the same palette so the horizon and the
+// islands never disagree, and the sun glow fades along with the keep.
 
 import { CRUMBLE } from './config.js';
 
-// The sky reads deep purple overhead, magenta through the middle and warm dusk light on the
-// horizon; the renderer's three-stop gradient lifts the horizon colour towards pink-orange.
+// Deep purple overhead, magenta through the middle and warm dusk light on the horizon; the
+// renderer's three-stop gradient lifts the horizon colour toward pink-orange.
 const SKY_CLEAR = {
   zenith: [0.34, 0.17, 0.62],
   horizon: [1.0, 0.6, 0.82],
@@ -53,8 +53,8 @@ function lerpSky(from, to, t) {
 
 /**
  * The gold workings, where there is barely a sky to read: a violet-black haze that closes the tunnel
- * twenty blocks out, with the purple of the surface bleeding in through the vent in the roof. The
- * torches that light it belong to the renderer, not to this palette.
+ * twenty blocks out, with the surface purple bleeding in through the roof vent. The torches that
+ * light it belong to the renderer, not to this palette.
  */
 export const CAVE = {
   zenith: [0.4, 0.2, 0.66],

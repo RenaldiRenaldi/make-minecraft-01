@@ -1,6 +1,6 @@
-/* SKYFALL KEEP — the entire interface, in one stylesheet. Teal turf, amber embers and slate stone:
-     the game's own palette laid into glass panels over the live 3D view. Every visual here is CSS;
-     the only images the build ships are the procedural voxel textures drawn onto the canvas. */
+/* EMBERKEEP — the entire interface in a single stylesheet. Teal turf, amber embers and slate stone:
+   the game's own palette laid into glass panels above the live 3D view. All visuals here are CSS;
+   the only images the build ships are the procedural voxel textures painted onto canvas. */
 
 :root {
     --amber: #ffb45c;
@@ -33,7 +33,7 @@ html, body {
     user-select: none;
 }
 
-/* The WebGL view fills the window and owns the crosshair cursor while the pointer is free. */
+/* The WebGL view fills the window and keeps a crosshair cursor while the pointer is free. */
 #scene {
     background: #0a1822;
     cursor: crosshair;
@@ -45,7 +45,7 @@ html, body {
     width: 100%;
 }
 
-/* The alarm vignette and the single red hit flash sit above the canvas but below the HUD. */
+/* The alarm vignette and the single red hit flash sit over the canvas, under the HUD. */
 #danger {
     background:
       radial-gradient(130% 100% at 50% 52%, rgba(255, 40, 24, 0) 42%, rgba(214, 30, 20, 0.5) 100%),
@@ -96,7 +96,7 @@ html, body {
     100% { opacity: 0; }
 }
 
-/* The HUD is one passive layer: nothing in it takes clicks except the buttons on the screens. */
+/* One passive HUD layer: nothing in it takes clicks except the buttons on the screens. */
 .hud {
     font-size: 16px;
     inset: 0;
@@ -176,7 +176,7 @@ html, body {
     color: #ffb0a3;
 }
 
-/* The bar itself, with black tick marks every tenth and a fill that changes palette by tier. */
+/* The bar itself, ticked every tenth, with a fill whose palette follows the tier. */
 .integrity__bar {
     background: rgba(0, 0, 0, 0.42);
     border: 1px solid rgba(255, 255, 255, 0.14);
@@ -238,7 +238,7 @@ html, body {
     margin-top: 6px;
 }
 
-/* The crumble countdown: the edge count, the seconds and a track that drains continuously. */
+/* The crumble countdown: edge count, seconds left, and a track that drains continuously. */
 .collapse {
     border-top: 1px dashed rgba(255, 236, 205, 0.16);
     margin-top: 10px;
@@ -260,8 +260,8 @@ html, body {
     width: 0;
 }
 
-/* The goal card: how many blocks separate the near edge from the beacon isle, and the five
-     embers the beacon wants. */
+/* The goal card: blocks between the near edge and the beacon isle, plus the five embers the
+   beacon wants. */
 .hud__right {
     border-top: 3px solid var(--amber);
     position: absolute;
@@ -348,7 +348,7 @@ html, body {
     transform: rotate(45deg) scale(1.12);
 }
 
-/* Crosshair: thin arms and a dot, obvious over the world without hiding the block behind it. */
+/* Crosshair: thin arms and a dot, clear over the world without hiding the block behind it. */
 .crosshair {
     height: 22px;
     left: 50%;
@@ -683,7 +683,7 @@ html, body {
     border-left-color: #ffcf5a;
 }
 
-/* Gold is useful at a glance: costs stay visible while each row tells whether it can be bought. */
+/* Gold is useful at a glance: costs stay visible while each row says whether it can be bought. */
 .upgrades {
     border-top: 2px solid var(--amber);
     position: absolute;
@@ -797,7 +797,7 @@ html, body {
 }
 
 /* Full-screen states: the title poster, pause, and the win / lose card. They sit over the live
-     render, so the world keeps showing behind the interface. */
+   render, so the world keeps showing behind the interface. */
 .screen {
     align-items: center;
     animation: fadeIn 0.4s ease;
@@ -1384,7 +1384,7 @@ html, body {
       height: 240px;
       width: 240px;
     }
-    /* A narrow window has no room for the controls card beside the nine-slot bar, and the
+    /* A narrow window has no room for the controls card beside the seven-slot bar, and the
        onboarding prompt already teaches the keys: the permanent card steps aside. */
     .hint {
       display: none;

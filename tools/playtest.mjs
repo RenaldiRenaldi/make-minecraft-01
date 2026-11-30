@@ -1,6 +1,6 @@
-  // End-to-end playtest over the DevTools Protocol: real key presses and mouse buttons, then checks of
-  // the live game state. Covers start, move, jump, mine, place, pause/resume, collapse, win, lose and
-  // restart. Run the static server first, then: node tools/playtest.mjs
+  // Live playtest over the DevTools Protocol: real key presses and mouse buttons followed by checks of
+  // the running game state. Covers boot, move, jump, mine, place, pause/resume, collapse, win, lose and
+  // restart. Serve the game first, then run: node tools/playtest.mjs
 
   import { spawn } from 'node:child_process';
   import { existsSync, readdirSync } from 'node:fs';
@@ -106,13 +106,13 @@
   }
   await sleep(700);
 
-  // Isolate the persistent score test from any record left by a prior local run.
+  // Clear any record a previous local run left behind, so the persistence check starts clean.
   await run(`localStorage.removeItem('skyfall-keep-best-score'); window.__game.bestScore = null;`);
 
   record('boot: title screen visible', await run("!document.getElementById('screen-title').classList.contains('hidden')"));
   record('boot: no page faults', errors.length === 0, errors.join(' | '));
 
-  // Aim helper installed in the page for deterministic looking.
+  // Page-side aiming helper, so every look direction is deterministic.
   await run(`window.__aim = (x, y, z) => {
     const g = window.__game; const e = g.player.eye();
     const dx = x + 0.5 - e[0], dy = y + 0.5 - e[1], dz = z + 0.5 - e[2];
@@ -139,9 +139,9 @@
     `moved ${Math.hypot(after[0] - before[0], after[2] - before[2]).toFixed(2)}`);
 
   // The live render loop keeps stepping the game between protocol calls, so by the time a velocity
-  // is read back the second jump has already been spent and gravity has taken over. Step the same
-  // handler path (queued action -> handleActions -> player.update) in one call instead, which makes
-  // the assertion exact: one jump left after the first Space, none after the second, and rising.
+  // is read back the second jump has been spent and gravity has taken over. Step the same handler
+  // path (queued action -> handleActions -> player.update) in one call instead, making the assertion
+  // exact: one jump left after the first Space, none after the second, and still rising.
   const jump = await run(`(() => {
     const g = window.__game;
     g.player.spawn();
@@ -158,7 +158,7 @@
     jump.first.jumps === 1 && jump.jumps === 0 && jump.vy > 5, JSON.stringify(jump));
   await advance(0.6);
 
-  // Mine the turf directly ahead, holding LMB for a full break.
+  // Break the turf straight ahead by holding the left button through a full break.
   const dig = await run(`(() => {
     const g = window.__game;
     g.player.pos = [28.5, 27, 32.5]; g.player.vel = [0,0,0]; g.player.grounded = true;
@@ -176,10 +176,10 @@
   record('mine: targeted block removed', dig.block !== 0 && mineAfter.air, JSON.stringify(dig.hit));
   record('mine: bag gained a block', mineAfter.counts.some((n, i) => n > dig.before[i]));
 
-  // Place a block into the hole we just mined, from a safe distance.
-  // Stand beside the hole, not on the house's corner post three blocks south of it: the old spot was
-  // inside a wall, so the pickaxe target was the block the eye was already in and no plank could
-  // ever be spent. One block east keeps the hole in clear line of sight and keeps the player on turf.
+  // Fill the hole we just made, standing a safe distance away.
+  // Stand beside the hole rather than on the house's corner post three blocks south: that older spot
+  // was inside a wall, so the pickaxe aimed at the block the eye already occupied and no plank could
+  // be spent. One block east keeps the hole in clear sight while the player stays on turf.
   await run(`(() => {
     const g = window.__game;
     const h = ${JSON.stringify(dig.hit)};
@@ -201,7 +201,7 @@
     return { planks: g.counts[0], solid: g.world.isSolid(cell[0], cell[1], cell[2]), cell }; })()`);
   record('place: a plank was spent and landed', placement.solid && placement.planks === planks0 - 1, JSON.stringify(placement));
 
-  // Bridge: lay a four-plank span into the void, walk it with real input, and stay above the void.
+  // Bridge: drop a four-plank span out over the void, cross it with real input, and stay up.
   const bridgeStart = await run(`(() => {
     const g = window.__game;
     for (let x = 35; x <= 39; x += 1) g.debugBlock(x, 26, 30, 6);
@@ -215,13 +215,13 @@
     bridgeEnd[0] > bridgeStart[0] + 2 && bridgeEnd[1] > 25,
     `${bridgeStart[0].toFixed(1)} -> ${bridgeEnd[0].toFixed(1)} at y ${bridgeEnd[1].toFixed(1)}`);
 
-  // Escape pauses, Escape resumes.
+  // Escape pauses, and Escape again resumes.
   await tap('Escape', 'Escape');
   record('pause: Escape opens pause', (await run('window.__game.mode')) === 'pause');
   await tap('Escape', 'Escape');
   record('pause: Escape resumes', (await run('window.__game.mode')) === 'play');
 
-  // Collapse: force the clock and let the crumble run for a few seconds.
+  // Collapse: push the timer forward and let the crumble advance for a few seconds.
   await run("window.__game.crumble.timer = 0.05; window.__game.time = 2;");
   await advance(4.5);
   const crumble = await run('({ collapsed: window.__game.crumble.collapsed, integrity: window.__game.world.integrity() })');
@@ -267,14 +267,14 @@
   record('score record: first win is saved and marked NEW BEST SCORE', winAwards.best.startsWith('NEW BEST SCORE')
     && winAwards.stored === winAwards.total && winAwards.gameBest === winAwards.total, JSON.stringify(winAwards));
 
-  // Restart resets the win and returns all hearts and embers.
+  // Restart clears the win and hands back every heart and ember.
   await run("document.getElementById('restart-btn').click()");
   await sleep(600);
   const again = await run('({ mode: window.__game.mode, integrity: Math.round(window.__game.world.integrity()), embers: window.__game.embers, hearts: window.__game.hearts, planks: window.__game.counts[0] })');
   record('restart: fresh keep', again.mode === 'play' && again.integrity === 100 && again.embers === 0
     && again.hearts === 3 && again.planks > 0, JSON.stringify(again));
 
-  // A slower, damaged win must keep the first record; New World must then change the actual layout.
+  // A slower, damaged win has to keep the first record; New World then has to alter the real layout.
   await run(`(() => { const g = window.__game; const b = g.world.beacon;
     g.embers = 5; g.hearts = 1; g.time = 179; g.shock(20);
     g.player.pos = [b.x + 0.5, b.y - 2, b.z + 2.5]; g.player.vel = [0, 0, 0]; g.tryBeacon(); })()`);
@@ -322,7 +322,7 @@
     && newWorld.integrity === 100 && newWorld.embers === 0 && newWorld.hearts === 3 && newWorld.supported
     && (await run('window.__game.time > 0')), JSON.stringify({ ...newWorld, layout: '[changed]' }));
 
-  // Collapse remains an immediate loss, and restart recovers a new keep.
+  // Collapse is still an instant loss, and restart brings back a fresh keep.
   await run(`(() => { const g = window.__game;
     for (const cell of g.world.crustCells) g.world.set(cell.x, cell.y, cell.z, 0);
   })()`);
@@ -334,7 +334,7 @@
   await sleep(500);
   record('restart after collapse: play again', (await run('window.__game.mode')) === 'play');
 
-  // Three void falls each spend one heart. Every respawn has support and brief grace.
+  // Each of three void falls costs one heart; every respawn lands on support with brief grace.
   const fall = async () => run(`(() => {
     const g = window.__game;
     g.player.pos[1] = 0.4;
@@ -369,12 +369,12 @@
     && thirdFall.hearts === 0 && thirdFall.outcome === 'void'
     && (await run("document.getElementById('end-kicker').textContent")) === 'You fell', JSON.stringify(thirdFall));
 
-  // Restart after the three-heart loss to prove the loop closes.
+  // Restart once more after the three-heart loss, closing the loop.
   await run("document.getElementById('restart-btn').click()");
   await sleep(500);
   record('restart after void loss: play again', await run('window.__game.mode === "play" && window.__game.hearts === 3'));
 
-  // Advance the actual live update path through waves; only the player is repositioned to safety.
+  // Push the real update path through the waves, moving only the player to safety.
   const gentle = await run(`(() => { const g = window.__game;
     return { wave: g.wave, count: g.zombies.length,
       distance: Math.min(...g.zombies.map(z => z.spawnDistance)),
@@ -398,7 +398,7 @@
   record('live escalation: wave 3 adds tougher enemies with bounded population', wave3.wave === 3
     && wave3.count <= 6 && wave3.tougher, JSON.stringify(wave3));
 
-  // Fight a real wave enemy with real mouse input. Its damage must remain visible after one strike.
+  // Fight a wave enemy using real mouse input; its damage has to stay visible after one strike.
   await run(`(() => { const g = window.__game; const z = g.zombies.find(z => z.maxHealth > 2);
     g.zombies = [z]; z.x=32.5; z.z=30.5; z.y=19; z.age=4; z.stun=0;
     g.player.pos=[30.5,19,30.5]; g.player.vel=[0,0,0]; g.slot=8; g.attackCooldown=0;

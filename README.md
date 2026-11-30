@@ -4,39 +4,39 @@
 [![bounty rank](https://make.fun/badge/make-minecraft-01/RenaldiRenaldi/make-minecraft-01/rank.svg)](https://make.fun/bounty/make-minecraft-01)
 [![bounty reward](https://make.fun/badge/make-minecraft-01/RenaldiRenaldi/make-minecraft-01/reward.svg)](https://make.fun/bounty/make-minecraft-01)
 
-A first-person voxel survival build for the **Make Minecraft (with a twist!)** bounty on
-[make.fun](https://make.fun/bounty/make-minecraft-01): one keep floating over nothing, five embers,
-one golden beacon, and an island that keeps falling to pieces under your feet.
+A first-person voxel survival game for the **Make Minecraft (with a twist!)** bounty on
+[make.fun](https://make.fun/bounty/make-minecraft-01): one keep adrift above nothing, five embers,
+a single golden beacon, and an island that keeps dropping away beneath your feet.
 
 ![EMBERKEEP over the falling keep](screenshots/1-title.jpg)
 
 ## The twist: your island is the health bar
 
-The **Island Integrity** percentage tracks the keep's health. Three hearts track your lives; a void
-fall costs one heart and returns you to safe ground, while the keep's collapse still ends the run.
+**Island Integrity** is the keep's health, shown as a percentage. Three hearts are your lives: a
+void fall costs a heart and puts you back on safe ground, while the keep's collapse still ends the run.
 
-- Blocks on the rim crack **orange**, glow, hold for a breath, then drop into the void.
-- Every collapse removes a top-layer block and takes a bite out of the integrity bar.
-- Below 60% integrity the purple sky deepens toward dusk; below 30% it turns wounded magenta and the alarm runs.
-- A block you place over a wound repairs the edge, and it is safe for 12 seconds.
-- At 0% the keep is gone. A void fall costs a heart; the third ends your run.
+- Rim blocks crack **orange**, glow, hold for a breath, then fall into the void.
+- Each collapse strips a top-layer block and takes a bite out of the integrity bar.
+- Under 60% integrity the purple sky sinks toward dusk; under 30% it turns wounded magenta and the alarm runs.
+- A block placed over a wound repairs the edge and keeps it safe for 12 seconds.
+- At 0% the keep is gone. A void fall costs a heart; the third one ends your run.
 
 Surviving forever is not the goal. Mine the five **embers** on the middle isle, bridge the gap,
-and press **E** at the golden beacon. The beam can be seen from anywhere; the clock cannot.
+and press **E** at the golden beacon. The beam is visible from anywhere; the clock is not.
 
 ## Under the turf: the gold workings
 
-A stair in the turf leads seven blocks down into a torch-lit tunnel cut through the island's rock,
-the one place beyond the crumbling sky's reach. Gold seams run through the walls, floor and roof;
-each one mined pays **Gold Ore**, shown in the HUD and spent on three one-time keep upgrades:
+A stair in the turf leads seven blocks down into a torch-lit tunnel cut through the island's rock —
+the one place the crumbling sky cannot reach. Gold seams run through walls, floor and roof; every
+seam mined pays **Gold Ore**, shown in the HUD and spent on three one-time keep upgrades:
 **Reinforce** restores up to 15% integrity (6 ore), **Swift Pick** doubles mining speed for 20
 seconds (12 ore), and **Steady Ground** delays the next edge fall by 2.4 seconds (18 ore). Press
-`Z`, `X` or `C` to buy; the HUD shows each cost and whether it is ready. Torchlight is real down
-here — no sun, fog closing in at twenty blocks, four warm lights carrying the frame — and at the
-far end a miner is still burning where the seam caught: flames climbing, embers lifting off him.
-The mine is scenery and a risk: the keep above keeps falling while you are below.
+`Z`, `X` or `C` to buy; the HUD lists each cost and whether it is ready. Torchlight here is real:
+no sun, fog closing in at twenty blocks, four warm lights carrying the frame — and at the far end
+a miner is still burning where the seam caught, flames climbing and embers lifting off him.
+The mine is scenery and a risk: the keep overhead keeps falling while you are below.
 
-Ashwalker waves grow every 40 seconds, starting with one slow creature. Later waves add enemies
+Ashwalker waves grow every 40 seconds, beginning with one slow creature. Later waves add enemies
 and health, with at most six active at once. Ember eyes and floating health bars make combat clear:
 select the sword with `9` and hold left click to strike. Every tool can fight, and the sword hits
 harder. Enemies spawn at least seven blocks away, wind up before striking, and take at most one
@@ -64,7 +64,7 @@ node tools/capture.mjs        # re-render screenshots/ through headless Chromium
 mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 ```
 
-`?seed=7` is the keep in the screenshots. Any other word (`?seed=glasskeep`, say) is hashed into a
+`?seed=7` is the keep in the screenshots. Any other word (`?seed=glasskeep`, say) hashes into a
 stable keep of its own, so a good run can be shared as a link. `?shot=title|mine|start|end` poses
 the four screenshots from live game state, in the order `shots.json` captures them.
 

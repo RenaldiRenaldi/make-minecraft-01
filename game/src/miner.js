@@ -1,26 +1,26 @@
-// The mine's last shift, still at the seam.
+// The mine's last shift, still standing at the seam.
 //
-// A block-built miner caught in a firedamp flash: boots planted, torso leaning back off the heat,
-// arms thrown up, and flames climbing his flanks with embers peeling away above him. He is built
-// from the same scaled cubes as the pig and the falling blocks, so he belongs to the same world
-// and the same atlas — no sprite, no billboard.
+// A block-built miner caught in a firedamp flash: boots planted, torso leaning back from the heat,
+// arms thrown up, flames climbing his flanks while embers peel away overhead. He is built from the
+// same scaled cubes as the pig and the falling blocks, so he belongs to the same world and atlas —
+// no sprite, no billboard.
 //
-// He is scenery. Nothing collides with him, he never moves from his spot, and the fire is a place
-// rather than a hazard: the tunnel stays somewhere the player can dig and stay alive. The only
-// thing he does to the game is light it.
+// He is scenery. Nothing collides with him, he never moves from his spot, and the fire is a place,
+// not a hazard: the tunnel remains somewhere the player can dig and survive. The only thing he does
+// to the game is light it.
 
 import { ID, MINE } from './config.js';
 
-/** Flame tongues, always an even number so they pair up one per flank at every height. */
+/** Flame tongues, always an even number so they pair one per flank at every height. */
 const FLAMES = 12;
 /** Embers lifting off the body. */
 const EMBERS = 7;
 /** Where the crown of fire starts, in blocks above his feet. */
 const CROWN = 1.62;
-/** How far his body reaches, used to place the embers along it. */
+/** How far his body reaches, used to space the embers along it. */
 const BODY = 1.7;
 
-/** A cheap deterministic hash, so each flame has its own shape and none of them march in step. */
+/** A cheap deterministic hash, so each flame has its own shape and none march in step. */
 function wobbleSeed(i) {
   const n = Math.sin(i * 12.9898) * 43758.5453;
   return n - Math.floor(n);
@@ -30,14 +30,13 @@ export class Miner {
   constructor(world, spot = null) {
     this.world = world;
     // Default spot: a step off the end wall, so a camera looking down the tunnel sees him against
-    // the gold. He stands to the north-west of the seam, which keeps him clear of the pickaxe the
-    // player holds in the bottom-right of the frame.
+    // the gold. He stands north-west of the seam, clear of the pickaxe held in the lower-right.
     this.x = spot ? spot.x : 31.5;
     this.z = spot ? spot.z : 29.6;
     this.y = spot ? spot.y : MINE.floor;
     this.yaw = spot ? spot.yaw ?? 0 : 1.1;
-    // One clock for every tongue, ember and sway, so a still frame is a composed frame and the
-    // animation costs nothing to keep in phase.
+    // One clock for every tongue, ember and sway, so a still frame is composed and the animation
+    // costs nothing to keep in phase.
     this.phase = 2.05;
     /** Warmth of the fire, 0..1, breathing slowly so the light around him is never flat. */
     this.glow = 1;
@@ -46,18 +45,18 @@ export class Miner {
 
   update(dt) {
     this.phase += dt;
-    // The fire pulses on a slow cycle with a faster flicker riding on top of it.
+    // The fire pulses on a slow cycle with a faster flicker riding on top.
     this.glow = 0.86 + Math.sin(this.phase * 2.1) * 0.08 + Math.sin(this.phase * 9.7) * 0.06;
   }
 
-  /** The fire's own light, which the renderer puts beside the wall torches. */
+  /** The fire's own light, which the renderer places beside the wall torches. */
   light() {
     return {
       x: this.x,
       y: this.y + 0.95,
       z: this.z,
-      // Tight on purpose: a wider range washes the whole tunnel orange and the gold ore stops
-      // reading as gold. Five blocks lights the man and the rock at his back and no more.
+      // Tight on purpose: a wider range washes the tunnel orange and the ore stops reading as
+      // gold. Five blocks lights the man and the rock at his back, and no more.
       range: 5.2,
       // Warm, but not as orange as the flames themselves, so the light does not double the fire.
       color: [0.92 * this.glow, 0.46 * this.glow, 0.18 * this.glow],
@@ -65,8 +64,8 @@ export class Miner {
   }
 
   /**
-   * Every cube of him, in world space. Cubes are positioned along his facing so the whole figure
-   * turns as one: forward is (sin yaw, cos yaw), right is its perpendicular.
+   * Every cube of him in world space. Parts are laid out along his facing so the whole figure turns
+   * as one: forward is (sin yaw, cos yaw), right is its perpendicular.
    */
   cubes() {
     const fx = Math.sin(this.yaw);
@@ -100,7 +99,7 @@ export class Miner {
     put(ID.TUNIC, 0.02 + sway, -0.15, 0.2, 0.22, 0.4, 0.24);
     put(ID.TUNIC, sway, 0, 0.62, 0.5, 0.46, 0.32);
 
-    // Torso, leaning back off the flames, with the arms up and out to either side.
+    // Torso, leaning back off the flames, arms up and out to either side.
     put(ID.TUNIC, -0.06 + sway, 0, 1.0, 0.54, 0.34, 0.34, -0.14);
     put(ID.SKIN, 0.02 + sway, 0.34, 1.16, 0.17, 0.5, 0.17, -0.35, this.yaw, 0.55);
     put(ID.SKIN, 0.02 + sway, -0.34, 1.16, 0.17, 0.5, 0.17, -0.35, this.yaw, -0.55);
@@ -109,8 +108,8 @@ export class Miner {
     put(ID.FACE, -0.04 + sway, 0, 1.45, 0.36, 0.34, 0.34, -0.2);
 
     // Flames sit on his *edges*, never over his chest: two tongues per height, one per flank, from
-    // the shins to above the head. A fire drawn over the middle would hide the man, and a pile of
-    // fire with nobody in it is not a burning miner.
+    // the shins to above the head. Fire drawn over the middle would hide the man, and a pile of fire
+    // with nobody in it is not a burning miner.
     for (let i = 0; i < FLAMES; i += 1) {
       const flank = i % 2 === 0 ? 1 : -1;
       const layer = Math.floor(i / 2);

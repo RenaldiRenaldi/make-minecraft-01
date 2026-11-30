@@ -1,7 +1,7 @@
-// All of SKYFALL KEEP's art is painted here, in code, one 32px tile at a time: teal turf, amber
-// loam, slate stone, warm bridge planks, glowing embers and the beacon's cyan core. Nothing is read
-// from disk or fetched over the network. The atlas is eight tiles by four; the cloud has its own
-// canvas so the sky can drift one sprite past the camera instead of a whole sheet.
+// All of EMBERKEEP's art is painted here in code, one 32px tile at a time: teal turf, amber loam,
+// slate, warm planks, glowing embers and the beacon's cyan core. Nothing comes from disk or the
+// network. The atlas is eight tiles by four; the cloud owns a separate canvas so the sky can drift a
+// single sprite past the camera rather than a whole sheet.
 
 import { TILE } from './config.js';
 import { hashSeed, makeRng } from './random.js';
@@ -31,7 +31,7 @@ function fill(g, x0, y0, colour) {
   g.fillRect(x0, y0, TILE_PX, TILE_PX);
 }
 
-/** A one-pixel bevel gives every block a crisp seam at 512px without an outline shader. */
+/** A one-pixel bevel gives each block a crisp seam at 512px without needing an outline shader. */
 function bevelEdge(g, x0, y0) {
   g.fillStyle = 'rgba(255, 246, 225, 0.10)';
   g.fillRect(x0, y0, TILE_PX, 1);
@@ -43,8 +43,8 @@ function bevelEdge(g, x0, y0) {
 
 function paintGrassTop(g, x0, y0, rand) {
   fill(g, x0, y0, '#33b39a');
-  // Soft clumps first, then a lighter salt-and-pepper, so at 512px the turf reads as turf rather
-  // than as television static.
+  // Broad clumps first, then a lighter salt-and-pepper. At 512px the turf has to read as turf
+  // instead of television static.
   for (let i = 0; i < 10; i += 1) {
     g.fillStyle = choose(rand, ['#2f9e88', '#3bbda4', '#2c9481']);
     g.fillRect(x0 + Math.floor(rand() * 29), y0 + Math.floor(rand() * 29), 3 + Math.floor(rand() * 3), 2 + Math.floor(rand() * 3));
@@ -59,7 +59,7 @@ function paintGrassTop(g, x0, y0, rand) {
 function paintGrassSide(g, x0, y0, rand) {
   fill(g, x0, y0, '#b9814c');
   scatter(g, x0, y0, rand, ['#a06f3f', '#cf9560', '#8f6136'], 90, 2);
-  // A ragged turf lip hangs over the loam, one column at a time, with a dark line under it.
+  // A ragged turf lip hangs over the loam one column at a time, with a dark line beneath it.
   for (let x = 0; x < TILE_PX; x += 1) {
     const lip = 5 + Math.floor(rand() * 5);
     g.fillStyle = x % 7 === 0 ? '#2a9c86' : '#35b39c';
@@ -93,7 +93,7 @@ function paintStone(g, x0, y0, rand) {
     g.fillRect(x, y, 4 + Math.floor(rand() * 5), 3 + Math.floor(rand() * 4));
   }
   scatter(g, x0, y0, rand, ['#5b6d78', '#93a5af', '#6b7d89'], 60, 2);
-  // One crack, joined at a right angle.
+  // A single crack with a right-angled branch.
   g.fillStyle = '#4f606a';
   g.fillRect(x0 + 4, y0 + 20, 9, 1);
   g.fillRect(x0 + 13, y0 + 20, 1, 4);
@@ -121,7 +121,7 @@ function paintMoss(g, x0, y0, rand) {
 
 function paintPlank(g, x0, y0, rand) {
   fill(g, x0, y0, '#d6a568');
-  // Four boards: alternating tone, a dark joint under each, a highlight above, and a nail mark.
+  // Four boards, alternating in tone, each with a dark joint under it, a highlight above and a nail.
   for (let board = 0; board < 4; board += 1) {
     const y = y0 + board * 8;
     g.fillStyle = board % 2 === 0 ? '#caa06a' : '#d9ab6f';
@@ -142,7 +142,7 @@ function paintPlank(g, x0, y0, rand) {
 function paintEmber(g, x0, y0, rand) {
   fill(g, x0, y0, '#c9752f');
   scatter(g, x0, y0, rand, ['#9d5725', '#e08a3a', '#b4642a'], 60, 3);
-  // Two molten fractures running down the face, each stroked three times to glow from within.
+  // Two molten fractures run down the face, each stroked three times so it glows from within.
   g.strokeStyle = '#ffd98e';
   g.lineWidth = 2;
   g.beginPath();
@@ -172,7 +172,7 @@ function paintBeacon(g, x0, y0, rand) {
   core.addColorStop(1, 'rgba(90, 232, 250, 0)');
   g.fillStyle = core;
   g.fillRect(x0, y0, TILE_PX, TILE_PX);
-  // A thin diamond outline, so the core reads as a crystal and not a light bulb.
+  // A thin diamond outline: the core must read as a crystal, not a light bulb.
   g.strokeStyle = 'rgba(220, 255, 255, 0.85)';
   g.lineWidth = 1;
   g.beginPath();
@@ -225,7 +225,7 @@ function paintPale(g, x0, y0, rand) {
 }
 
 function paintCrack(g, x0, y0, rand) {
-  // A transparent overlay: molten orange fractures climbing in from the tile's edges.
+  // A transparent overlay: molten orange fractures climbing in from the tile edges.
   g.clearRect(x0, y0, TILE_PX, TILE_PX);
   const veins = [
     [[0, 6], [7, 9], [11, 15], [16, 16]],
@@ -248,7 +248,7 @@ function paintCrack(g, x0, y0, rand) {
     g.lineWidth = 0.7;
     g.stroke();
   }
-  // A tight ember in the middle of the fracture, not a wash over the whole face.
+  // A tight ember at the fracture's centre rather than a wash across the whole face.
   const halo = g.createRadialGradient(x0 + 16, y0 + 16, 0.5, x0 + 16, y0 + 16, 8);
   halo.addColorStop(0, 'rgba(255, 210, 140, 0.7)');
   halo.addColorStop(0.45, 'rgba(255, 116, 38, 0.4)');
@@ -280,7 +280,7 @@ function paintPebble(g, x0, y0, rand) {
 }
 
 function paintPig(g, x0, y0, rand) {
-  // A muted rose hide, not a nursery pink: it has to sit in the same dusk as the turf.
+  // A muted rose hide rather than nursery pink: it has to sit in the same dusk as the turf.
   fill(g, x0, y0, '#c78b82');
   scatter(g, x0, y0, rand, ['#b87c74', '#d5a096', '#bd837a'], 70, 2);
   for (let i = 0; i < 6; i += 1) {
@@ -329,8 +329,8 @@ function paintLava(g, x0, y0, rand) {
 }
 
 function paintGold(g, x0, y0, rand) {
-  // Dark working rock with fat, bright nuggets: at 512px the seams have to jump out of a torch-lit
-  // tunnel, so the metal is nearly white at its core and deep amber at the edge.
+  // Dark working rock studded with fat, bright nuggets. At 512px the seams have to jump out of a
+  // torch-lit tunnel, so the metal is nearly white at its core and deep amber at the edge.
   fill(g, x0, y0, '#4a4038');
   scatter(g, x0, y0, rand, ['#3d342d', '#584b40', '#332b25'], 90, 3);
   g.fillStyle = 'rgba(206, 208, 210, 0.18)';
@@ -345,8 +345,8 @@ function paintGold(g, x0, y0, rand) {
     g.beginPath();
     g.ellipse(x + 1, y + 1, r + 1, r, 0.3, 0, Math.PI * 2);
     g.fill();
-    // Saturated yellow through the middle, not amber: torch light already warms everything it
-    // touches, so the metal has to start a shade cooler to still read as gold.
+    // Saturated yellow through the middle, deliberately cooler than amber: torchlight warms
+    // everything it touches, so the metal has to start a shade cooler to still read as gold.
     g.fillStyle = '#ffd92e';
     g.beginPath();
     g.ellipse(x, y, r, r - 0.6, 0.3, 0, Math.PI * 2);
@@ -357,7 +357,7 @@ function paintGold(g, x0, y0, rand) {
 }
 
 function paintTorch(g, x0, y0, rand) {
-  // A short torch cube seen from any side: a hot flame over a dark iron collar.
+  // A short torch cube seen from any side: a hot flame above a dark iron collar.
   fill(g, x0, y0, '#3a2a1c');
   scatter(g, x0, y0, rand, ['#2c2014', '#4b3623'], 40, 2);
   const flame = g.createRadialGradient(x0 + 16, y0 + 13, 1, x0 + 16, y0 + 15, 15);
@@ -374,7 +374,7 @@ function paintTorch(g, x0, y0, rand) {
 }
 
 function paintFire(g, x0, y0, rand) {
-  // Flame, not lava: vertical tongues of hot colour over a small hot root.
+  // Flame, not lava: vertical tongues of hot colour rising from a small hot root.
   fill(g, x0, y0, '#e2430c');
   for (let i = 0; i < 7; i += 1) {
     const x = x0 + 2 + Math.floor(rand() * 28);
@@ -439,7 +439,7 @@ function paintFace(g, x0, y0, rand) {
 }
 
 function paintTunic(g, x0, y0, rand) {
-  // Work leather over a wool shirt: dark enough that the flames read against the body, not over it.
+  // Work leather over a wool shirt, dark enough that the flames read against the body, not over it.
   fill(g, x0, y0, '#4a3a2c');
   scatter(g, x0, y0, rand, ['#3d2f23', '#564333', '#33271d'], 80, 3);
   g.fillStyle = '#2a2018';
@@ -507,7 +507,7 @@ function cloudSprite() {
     g.fillStyle = halo;
     g.fillRect(x - r, y - r - 8, r * 2, r * 2 + 8);
   }
-  // A little grain, kept inside the puffs, so the cloud is not a flat gradient.
+  // A little grain, clipped inside the puffs, so the cloud is not a flat gradient.
   g.globalCompositeOperation = 'source-atop';
   for (let i = 0; i < 120; i += 1) {
     g.fillStyle = `rgba(255, 250, 245, ${0.05 + rand() * 0.08})`;
@@ -523,7 +523,7 @@ export function createAtlas() {
   const g = canvas.getContext('2d');
   g.imageSmoothingEnabled = false;
 
-  // In ascending tile order, the same order the atlas was always painted in.
+  // In ascending tile order, the same order the atlas has always been painted in.
   const painters = [
     [TILE.GRASS_TOP, paintGrassTop],
     [TILE.GRASS_SIDE, paintGrassSide],
@@ -567,8 +567,8 @@ export function createAtlas() {
     const x0 = (index % COLUMNS) * TILE_PX;
     const y0 = Math.floor(index / COLUMNS) * TILE_PX;
     const rand = makeRng(hashSeed(`skyfall-tile-${index}`));
-    // The overlay and the glow tiles own their transparency, and the beacon's core is never
-    // bevelled: a bevel there would draw a seam straight across the crystal.
+    // The overlay and glow tiles own their transparency, and the beacon core is never bevelled: a
+    // bevel there would draw a seam straight across the crystal.
     if (index === TILE.CRACK) {
       g.clearRect(x0, y0, TILE_PX, TILE_PX);
       paintCrack(g, x0, y0, rand);
@@ -582,7 +582,7 @@ export function createAtlas() {
     }
   }
 
-  // A crisp 32px tile canvas per index, for the HUD's block icons and the held item.
+  // A crisp 32px canvas per index, for the HUD's block icons and the held item.
   const tiles = [];
   for (let i = 0; i < COLUMNS * ROWS; i += 1) {
     const tileCanvas = document.createElement('canvas');

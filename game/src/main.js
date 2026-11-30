@@ -1,6 +1,6 @@
-// Entry point: make the atlas, the WebGL renderer, the HUD, input, audio and the run, then hand
-// the frame clock to requestAnimationFrame. ?seed= chooses the keep and ?shot= poses one of the
-// four captures, flagging the page when that frame is complete.
+// Entry point: build the atlas, WebGL renderer, HUD, input, audio and the run, then hand the frame
+// clock to requestAnimationFrame. ?seed= chooses the keep and ?shot= poses one of the four captures,
+// flagging the page once the frame is complete.
 
 import { createAtlas } from './textures.js';
 import { parseSeed } from './random.js';
@@ -46,7 +46,7 @@ try {
   });
 } catch (error) {
   console.error(error);
-  showFailure(`SKYFALL KEEP could not start: ${error.message}`);
+  showFailure(`EMBERKEEP could not start: ${error.message}`);
 }
 
 if (game) {

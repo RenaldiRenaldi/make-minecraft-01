@@ -1,7 +1,7 @@
-// All sound is generated live with WebAudio; the hand-in ships no audio files. A filtered noise
-// burst covers the pickaxe and debris, short pitched blips cover chimes and refusals, and a couple
-// of falling sweeps carry a collapse and the void. The context is created on the Play gesture
-// because browsers keep audio suspended until the player interacts.
+// All sound is generated live with WebAudio; the hand-in ships no audio files. Filtered noise bursts
+// cover the pickaxe and debris, short pitched blips cover chimes and refusals, and falling sweeps
+// carry a collapse and the void. The context is created on the Play gesture, since browsers keep
+// audio suspended until the player interacts.
 
 const MASTER_GAIN = 0.22;
 const SILENT_GAIN = 0;
@@ -34,8 +34,8 @@ export class Sfx {
     this.master = this.ctx.createGain();
     this.master.gain.value = MASTER_GAIN;
 
-    // The limiter is the ceiling that keeps a collapse, a placement and an ember chime from
-    // stacking into a clip.
+    // The limiter is the ceiling that keeps a collapse, a placement and an ember chime from stacking
+    // into a clip.
     const limiter = this.ctx.createDynamicsCompressor();
     limiter.threshold.value = -10;
     limiter.knee.value = 8;

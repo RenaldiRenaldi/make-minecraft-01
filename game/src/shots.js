@@ -1,7 +1,7 @@
-// Screenshot staging. A stage poses the live run — real player, HUD, crumble warnings and falling
-// blocks — then freezes the clock so the capture is stable: `?shot=title` is the poster over the
-// keep, `mine` the hero action frame at the underground gold face, `start` the first look at the
-// breaking island, and `end` the win card at the charged beacon plaza.
+// Screenshot staging. Every stage poses the live run — real player, HUD, crumble warnings and falling
+// blocks — then freezes the clock so the capture holds still: `?shot=title` is the poster over the
+// keep, `mine` the hero frame at the underground gold face, `start` the first look at the breaking
+// island, and `end` the win card at the charged beacon plaza.
 
 import { ID, ISLES } from './config.js';
 import { keyOf, raycast } from './world.js';

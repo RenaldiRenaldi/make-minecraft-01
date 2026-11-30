@@ -1,4 +1,4 @@
-// Ashwalkers: original ochre-skinned creatures with ragged teal clothes and ember eyes.
+// Ashwalkers: ochre-skinned original creatures in ragged teal clothes, with ember eyes.
 import { ID, MINE } from './config.js';
 
 export class Zombie {
@@ -31,7 +31,7 @@ export class Zombie {
     this.yaw = Math.atan2(dx, dz);
     if (Math.abs(player[1] - this.y) > 1.2 || this.stun > 0 || distance < 1.15) return;
     const step = dt * this.speed / (distance || 1);
-    // No phasing through rock or crossing voids; bodies never trap the player.
+    // No phasing through rock and no crossing voids; bodies never trap the player.
     for (const [nx, nz] of [[this.x + dx * step, this.z + dz * step],
       [this.x + dx * step, this.z], [this.x, this.z + dz * step]]) {
       if (this.clear(nx, this.y, nz)) { this.x = nx; this.z = nz; break; }

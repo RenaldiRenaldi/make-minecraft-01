@@ -258,6 +258,12 @@ const NODE_IDS = {
   endIntegrity: 'end-integrity',
   endTime: 'end-time',
   endEmbers: 'end-embers',
+  winAwards: 'win-awards',
+  earnedTitle: 'earned-title',
+  earnedSubtitle: 'earned-subtitle',
+  scoreBreakdown: 'score-breakdown',
+  totalScore: 'total-score',
+  scoreRecord: 'score-record',
   upgradeList: 'upgrade-list',
   hearts: 'hearts',
   heartCount: 'heart-count',
@@ -810,6 +816,38 @@ export class Hud {
     if (this.el.endIntegrity) this.el.endIntegrity.textContent = `${Math.round(result.integrity)}%`;
     if (this.el.endTime) this.el.endTime.textContent = formatClock(result.time);
     if (this.el.endEmbers) this.el.endEmbers.textContent = `${result.embers}/${BEACON_EMBERS}`;
+    if (this.el.winAwards) this.el.winAwards.hidden = !result.win;
+    if (result.win) {
+      if (this.el.earnedTitle) this.el.earnedTitle.textContent = result.title.name;
+      if (this.el.earnedSubtitle) this.el.earnedSubtitle.textContent = result.title.subtitle;
+      if (this.el.scoreBreakdown) {
+        this.el.scoreBreakdown.replaceChildren(...result.score.parts.map((part) => {
+          const row = document.createElement('div');
+          row.className = 'score-line';
+          const label = document.createElement('span');
+          label.className = 'score-line__label';
+          label.textContent = part.label;
+          const detail = document.createElement('span');
+          detail.className = 'score-line__detail';
+          detail.textContent = part.detail;
+          const points = document.createElement('strong');
+          points.className = 'score-line__points';
+          points.textContent = part.points.toLocaleString('en-US');
+          row.append(label, detail, points);
+          return row;
+        }));
+      }
+      if (this.el.totalScore) this.el.totalScore.textContent = result.score.total.toLocaleString('en-US');
+      if (this.el.scoreRecord) {
+        this.el.scoreRecord.textContent = result.newBestScore
+          ? `NEW BEST SCORE · ${result.bestScore.toLocaleString('en-US')}`
+          : `Best score · ${result.bestScore.toLocaleString('en-US')}`;
+        this.el.scoreRecord.classList.toggle('is-new', result.newBestScore);
+      }
+    } else if (this.el.scoreRecord) {
+      this.el.scoreRecord.textContent = '';
+      this.el.scoreRecord.classList.remove('is-new');
+    }
     this.setBest(result.best);
   }
 }

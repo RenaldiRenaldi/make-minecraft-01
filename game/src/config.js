@@ -53,6 +53,7 @@ export const BEACON_EMBERS = 5;
 export const HEARTS = 3;
 export const RESPAWN_GRACE = 2;
 export const BEST_KEY = 'skyfall-keep-best';
+export const BEST_SCORE_KEY = 'skyfall-keep-best-score';
 
 /** One-time gold purchases. Their keys stay clear of movement and the numbered build bar. */
 export const UPGRADES = [

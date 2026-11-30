@@ -835,11 +835,137 @@ html, body {
 /* Victory leaves the charged beacon visible beside the result, even at thumbnail size. */
 .screen--win {
     justify-content: flex-start;
+    overflow-y: auto;
     background: linear-gradient(90deg, rgba(6, 14, 20, 0.88), rgba(6, 14, 20, 0.64) 40%, rgba(6, 14, 20, 0.06) 70%);
 }
 
 .screen--win .end-card {
+    gap: 6px;
     width: min(470px, 44vw);
+}
+
+.screen--win .win-mark {
+    height: 32px;
+    width: 32px;
+    font-size: 20px;
+}
+
+.screen--win .end-card > p {
+    font-size: 12.5px;
+    line-height: 1.4;
+}
+
+.screen--win .end-stat {
+    padding: 8px;
+}
+
+.win-awards {
+    display: grid;
+    gap: 6px;
+    width: 100%;
+}
+
+.win-awards[hidden] {
+    display: none;
+}
+
+.earned-title {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.earned-title__kicker {
+    color: var(--amber);
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.26em;
+    text-transform: uppercase;
+}
+
+.earned-title__name {
+    color: #ffd98a;
+    font-size: clamp(27px, 3vw, 38px);
+    font-weight: 900;
+    letter-spacing: -0.035em;
+    line-height: 1;
+    text-shadow: 0 3px 18px rgba(255, 160, 55, 0.28);
+}
+
+.earned-title__subtitle {
+    color: rgba(255, 236, 205, 0.76);
+    font-size: 12px;
+    line-height: 1.35;
+}
+
+.score-breakdown {
+    border-top: 1px solid rgba(255, 236, 205, 0.2);
+    display: grid;
+    gap: 3px;
+    padding-top: 7px;
+    width: 100%;
+}
+
+.score-line {
+    align-items: baseline;
+    display: grid;
+    font-size: 11px;
+    gap: 7px;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    text-align: left;
+}
+
+.score-line__label {
+    color: rgba(255, 236, 205, 0.9);
+    font-weight: 700;
+}
+
+.score-line__detail {
+    color: rgba(255, 236, 205, 0.52);
+    font-size: 9px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.score-line__points {
+    color: var(--cream);
+    font-variant-numeric: tabular-nums;
+    min-width: 46px;
+    text-align: right;
+}
+
+.score-total {
+    align-items: baseline;
+    border-top: 1px dashed rgba(255, 236, 205, 0.24);
+    color: rgba(255, 236, 205, 0.78);
+    display: flex;
+    font-size: 11px;
+    font-weight: 800;
+    justify-content: space-between;
+    letter-spacing: 0.14em;
+    padding-top: 6px;
+    text-transform: uppercase;
+}
+
+.score-total strong {
+    color: var(--amber);
+    font-size: 20px;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0;
+}
+
+.end-card .score-record {
+    color: rgba(255, 236, 205, 0.58);
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.16em;
+    max-width: none;
+    text-transform: uppercase;
+}
+
+.end-card .score-record.is-new {
+    color: #ffe08b;
+    text-shadow: 0 0 16px rgba(255, 180, 92, 0.38);
 }
 
 .poster {
@@ -1063,6 +1189,26 @@ html, body {
     width: 100%;
 }
 
+.screen--win .poster__actions {
+    justify-content: center;
+    gap: 9px;
+}
+
+.screen--win .poster__actions .btn {
+    font-size: 10px;
+    letter-spacing: 0.11em;
+    padding: 12px 16px;
+}
+
+.screen--win .poster__actions .btn--ghost {
+    font-size: 10px;
+    padding: 11px 14px;
+}
+
+.screen--win .poster__best {
+    font-size: 10px;
+}
+
 .end-stat {
     background: rgba(6, 16, 24, 0.55);
     border: 1px solid var(--line);
@@ -1103,6 +1249,97 @@ html, body {
     border-color: rgba(255, 90, 71, 0.55);
     box-shadow: 0 0 34px rgba(255, 90, 71, 0.25);
     color: var(--danger);
+}
+
+@media (max-width: 600px) {
+    .screen--win {
+      align-items: flex-start;
+      justify-content: flex-start;
+      overflow-y: auto;
+      padding: 12px;
+    }
+    .screen--win .end-card {
+      align-items: flex-start;
+      gap: 7px;
+      text-align: left;
+      width: min(360px, calc(100vw - 24px));
+    }
+    .screen--win .end-card__kicker,
+    .screen--win .earned-title__kicker {
+      font-size: 8px;
+    }
+    .screen--win .win-mark {
+      font-size: 16px;
+      height: 34px;
+      width: 34px;
+    }
+    .screen--win .end-card h2 {
+      font-size: clamp(40px, 11vw, 54px);
+    }
+    .screen--win .end-card > p {
+      font-size: 11px;
+      line-height: 1.35;
+    }
+    .screen--win .earned-title__name {
+      font-size: 24px;
+    }
+    .screen--win .earned-title__subtitle {
+      font-size: 10px;
+    }
+    .screen--win .win-awards {
+      gap: 5px;
+    }
+    .screen--win .score-breakdown {
+      gap: 2px;
+      padding-top: 5px;
+    }
+    .screen--win .score-line {
+      font-size: 9px;
+      gap: 5px;
+    }
+    .screen--win .score-line__detail {
+      font-size: 7px;
+    }
+    .screen--win .score-line__points {
+      min-width: 36px;
+    }
+    .screen--win .score-total {
+      font-size: 9px;
+      padding-top: 4px;
+    }
+    .screen--win .score-total strong {
+      font-size: 16px;
+    }
+    .screen--win .end-card .score-record {
+      font-size: 8px;
+    }
+    .screen--win .end-card__stats {
+      gap: 5px;
+      margin: 1px 0;
+    }
+    .screen--win .end-stat {
+      border-radius: 7px;
+      padding: 6px 4px;
+    }
+    .screen--win .end-stat strong {
+      font-size: 17px;
+    }
+    .screen--win .end-stat span {
+      font-size: 7px;
+    }
+    .screen--win .poster__actions {
+      justify-content: flex-start;
+      gap: 5px;
+    }
+    .screen--win .poster__actions .btn,
+    .screen--win .poster__actions .btn--ghost {
+      font-size: 8px;
+      letter-spacing: 0.07em;
+      padding: 9px 10px;
+    }
+    .screen--win .poster__best {
+      font-size: 8px;
+    }
 }
 
 /* Both the <noscript> notice and the boot-failure message use this full-page panel. */

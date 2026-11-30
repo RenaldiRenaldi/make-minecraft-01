@@ -13,7 +13,7 @@
 //     clock and nothing else. No frame in this game is drawn from invented state.
 
 import {
-  BEACON_EMBERS, BEACON_RANGE, BEST_KEY, BLOCKS, CRUMBLE, HINT_SECONDS, HOTBAR, ID, ISLES,
+  BEACON_EMBERS, BEACON_RANGE, BEST_KEY, BEST_SCORE_KEY, BLOCKS, CRUMBLE, HINT_SECONDS, HOTBAR, ID, ISLES,
   HEARTS, RESPAWN_GRACE, MINE_REPEAT, MINE_TIME, PLACE_REPEAT, PLAYER, START, UPGRADES,
 } from './config.js';
 import { World, keyOf, raycast } from './world.js';
@@ -66,6 +66,55 @@ function saveBest(value) {
   }
 }
 
+function readBestScore() {
+  try {
+    const stored = localStorage.getItem(BEST_SCORE_KEY);
+    if (stored === null) return null;
+    const value = Number(stored);
+    return Number.isFinite(value) && value >= 0 ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveBestScore(value) {
+  try {
+    localStorage.setItem(BEST_SCORE_KEY, String(value));
+  } catch {
+    // The run still scores when storage is unavailable; only the cross-run record is lost.
+  }
+}
+
+/** Each score line is a transparent count × rate, so the displayed total always adds up. */
+function scoreRun(game) {
+  const integrity = Math.round(game.world.integrity());
+  const seconds = Math.max(0, 180 - Math.ceil(game.time));
+  const parts = [
+    { label: 'Embers collected', detail: `${game.embers} × 250`, points: game.embers * 250 },
+    { label: 'Integrity held', detail: `${integrity}% × 20`, points: integrity * 20 },
+    { label: 'Time bonus', detail: `${seconds}s × 5`, points: seconds * 5 },
+    { label: 'Blocks placed', detail: `${game.blocksPlaced} × 15`, points: game.blocksPlaced * 15 },
+    { label: 'Blocks mined', detail: `${game.blocksMined} × 10`, points: game.blocksMined * 10 },
+    { label: 'Gold earned', detail: `${game.goldEarned} × 25`, points: game.goldEarned * 25 },
+  ];
+  return { parts, total: parts.reduce((sum, part) => sum + part.points, 0) };
+}
+
+/** A win always earns a title; stronger integrity, lives and pace unlock higher tiers. */
+function titleForRun(game) {
+  const fullCharge = game.embers >= BEACON_EMBERS;
+  if (!fullCharge) {
+    return { name: 'Cinder Seeker', subtitle: 'The beacon still waits for the last ember.' };
+  }
+  if (game.world.integrity() >= 90 && game.hearts === HEARTS && game.time <= 120) {
+    return { name: 'Crown of Coals', subtitle: 'You brought every flame home with the keep still strong.' };
+  }
+  if (game.world.integrity() >= 65 && game.hearts >= 2 && game.time <= 180) {
+    return { name: 'Beacon Warden', subtitle: 'You carried the last light home through the falling ash.' };
+  }
+  return { name: 'Last Ember', subtitle: 'When the keep gave way, you still brought its fire through.' };
+}
+
 /** Clamp one frame's delta into [0, MAX_STEP]; NaN (a first frame on some browsers) becomes 0. */
 function clampStep(dt) {
   const value = Number.isFinite(dt) ? dt : 0;
@@ -88,6 +137,7 @@ export class Game {
     /** One clock for clouds, shake, glow and every other cosmetic wobble. */
     this.titleTime = 0;
     this.best = readBest();
+    this.bestScore = readBestScore();
     this.clouds = this.makeClouds();
 
     this.resetRun();
@@ -147,6 +197,9 @@ export class Game {
     this.fallen = 0;
     this.repaired = 0;
     this.collapses = 0;
+    this.blocksPlaced = 0;
+    this.blocksMined = 0;
+    this.goldEarned = 0;
 
     /** The swing in progress: which cell, how far into it, and the pause after a break. */
     this.mining = { key: '', progress: 0, stage: 0, id: 0, cooldown: 0 };
@@ -217,6 +270,7 @@ export class Game {
     };
     on('play-btn', () => this.begin());
     on('restart-btn', () => this.begin());
+    on('new-world-btn', () => this.newWorld());
     on('resume-btn', () => this.resume());
     on('pause-restart', () => this.begin());
     // A run must not keep crumbling behind another tab: losing the page to the background pauses.
@@ -259,6 +313,18 @@ export class Game {
     this.input.requestLock();
   }
 
+  /** Start the same rules on a new deterministic layout with a fresh, distinct seed. */
+  newWorld() {
+    const random = new Uint32Array(1);
+    if (globalThis.crypto?.getRandomValues) globalThis.crypto.getRandomValues(random);
+    else random[0] = (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0;
+    let seed = random[0] >>> 0;
+    seed = seed || 1;
+    if (seed === this.seed) seed = ((seed + 1) >>> 0) || 1;
+    this.seed = seed;
+    this.begin();
+  }
+
   pause() {
     if (this.mode !== 'play') return;
     this.mode = 'pause';
@@ -289,6 +355,14 @@ export class Game {
       saveBest(this.best);
     }
 
+    const score = win ? scoreRun(this) : null;
+    const title = win ? titleForRun(this) : null;
+    const newBestScore = Boolean(win && (this.bestScore === null || score.total > this.bestScore));
+    if (newBestScore) {
+      this.bestScore = score.total;
+      saveBestScore(this.bestScore);
+    }
+
     this.hud.showEnd({
       win,
       reason,
@@ -296,6 +370,10 @@ export class Game {
       time: this.time,
       embers: this.embers,
       best: this.best,
+      score,
+      title,
+      bestScore: this.bestScore,
+      newBestScore,
     });
     if (win) this.sfx.win();
     else this.sfx.lose();
@@ -682,6 +760,7 @@ export class Game {
 
     if (hit.id === ID.EMBER) {
       this.world.set(hit.x, hit.y, hit.z, ID.AIR);
+      this.blocksMined += 1;
       const site = this.emberSites.find((s) => !s.taken && s.x === hit.x && s.y === hit.y && s.z === hit.z);
       if (site) site.taken = true;
       this.embers = Math.min(BEACON_EMBERS, this.embers + 1);
@@ -700,6 +779,8 @@ export class Game {
       this.world.set(hit.x, hit.y, hit.z, ID.AIR);
       this.world.placedSites.delete(key);
       this.gold += 1;
+      this.goldEarned += 1;
+      this.blocksMined += 1;
       this.sfx.gold();
       this.hud.toast('+1 Gold Ore', 'gold');
       this.maybeShowUpgradeHint();
@@ -709,6 +790,7 @@ export class Game {
 
     const def = BLOCKS[hit.id];
     this.world.set(hit.x, hit.y, hit.z, ID.AIR);
+    this.blocksMined += 1;
     this.world.placedSites.delete(key);
     if (def && def.drop) {
       const index = HOTBAR.indexOf(def.drop);
@@ -835,6 +917,7 @@ export class Game {
 
     this.world.set(cell.x, cell.y, cell.z, id);
     this.counts[this.slot] -= 1;
+    this.blocksPlaced += 1;
     const placedKey = keyOf(cell.x, cell.y, cell.z);
     // A placed block is safe from the crumble for a grace period, so a repair is worth making.
     this.world.placedSites.set(placedKey, this.crumble.clock);

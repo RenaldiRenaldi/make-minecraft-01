@@ -209,6 +209,7 @@ await send('Emulation.setDeviceMetricsOverride', {
 // The loop: navigate, wait for the stage to say it is ready, ask for one JPEG, check the caps.
 
 const results = [];
+let sharedShotSky = null;
 
 for (const shot of wanted) {
   const url = `${base}/${shot.query.startsWith('?') ? shot.query : `?${shot.query}`}`;
@@ -226,6 +227,16 @@ for (const shot of wanted) {
   if (failure) throw new Error(`${stage}: staging failed — ${failure}`);
 
   await waitFor('Boolean(window.__shotReady)', `${stage}: window.__shotReady`);
+  const shotSky = await evaluate('window.__game.shotSky');
+  if (!shotSky || shotSky.zenith[2] <= shotSky.zenith[0]
+    || shotSky.horizon[0] <= shotSky.horizon[1] * 3) {
+    throw new Error(`${stage}: expected the shared purple and blood-red sky, got ${JSON.stringify(shotSky)}`);
+  }
+  if (sharedShotSky && JSON.stringify(shotSky) !== JSON.stringify(sharedShotSky)) {
+    throw new Error(`${stage}: sky differs from the earlier staged views`);
+  }
+  sharedShotSky = shotSky;
+  console.log(`verified shared purple/red sky (${stage})`);
   if (stage === 'mine' || stage === 'start') {
     const lives = await evaluate(`(() => {
       const bar = document.getElementById('hearts');
@@ -252,6 +263,26 @@ for (const shot of wanted) {
       throw new Error(`end: expected a live beacon victory, got ${JSON.stringify(victory)}`);
     }
     console.log(`verified live victory: ${JSON.stringify(victory)}`);
+    const awards = await evaluate(`(() => {
+      const rows = [...document.querySelectorAll('#score-breakdown .score-line')];
+      const points = rows.reduce((sum, row) => sum + Number(row.querySelector('.score-line__points').textContent.replaceAll(',', '')), 0);
+      return { title: document.getElementById('earned-title').textContent,
+        titleVisible: !document.getElementById('win-awards').hidden,
+        rows: rows.length, points, total: Number(document.getElementById('total-score').textContent.replaceAll(',', '')),
+        record: document.getElementById('score-record').textContent,
+        newWorld: document.getElementById('new-world-btn').textContent,
+        actionBottom: document.getElementById('new-world-btn').getBoundingClientRect().bottom,
+        actionsVisible: ['restart-btn', 'new-world-btn'].every(id => {
+          const r = document.getElementById(id).getBoundingClientRect();
+          return r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth;
+        }) };
+    })()`);
+    if (!awards.title || !awards.titleVisible || awards.rows !== 6 || awards.points !== awards.total
+      || !awards.record.includes('BEST SCORE') || awards.newWorld.toLowerCase() !== 'new world'
+      || !awards.actionsVisible) {
+      throw new Error(`end: title, computed score, record, or New World action missing: ${JSON.stringify(awards)}`);
+    }
+    console.log(`verified title and additive score breakdown: ${JSON.stringify(awards)}`);
   }
   // The handshake fires after the staged render; two more animation frames let the browser
   // composite the frame the GPU just finished before the capture reads it back.

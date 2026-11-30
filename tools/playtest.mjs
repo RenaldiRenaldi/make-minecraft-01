@@ -106,6 +106,9 @@
   }
   await sleep(700);
 
+  // Isolate the persistent score test from any record left by a prior local run.
+  await run(`localStorage.removeItem('skyfall-keep-best-score'); window.__game.bestScore = null;`);
+
   record('boot: title screen visible', await run("!document.getElementById('screen-title').classList.contains('hidden')"));
   record('boot: no page faults', errors.length === 0, errors.join(' | '));
 
@@ -241,6 +244,28 @@
     && (await run("!document.getElementById('screen-end').classList.contains('hidden')")));
   record('win: card says Beacon lit', (await run("document.getElementById('end-kicker').textContent")) === 'Beacon lit');
   record('win: card records all five embers', (await run("document.getElementById('end-embers').textContent")) === '5/5');
+  const winAwards = await run(`(() => {
+    const g = window.__game;
+    const rows = [...document.querySelectorAll('#score-breakdown .score-line')];
+    const points = rows.map(row => Number(row.querySelector('.score-line__points').textContent.replaceAll(',', '')));
+    const total = Number(document.getElementById('total-score').textContent.replaceAll(',', ''));
+    return { title: document.getElementById('earned-title').textContent,
+      subtitle: document.getElementById('earned-subtitle').textContent,
+      visible: !document.getElementById('win-awards').hidden,
+      rows: rows.length, total, sum: points.reduce((a, b) => a + b, 0),
+      integrityPoints: points[1], integrity: Math.round(g.world.integrity()),
+      best: document.getElementById('score-record').textContent,
+      stored: Number(localStorage.getItem('skyfall-keep-best-score')),
+      gameBest: g.bestScore };
+  })()`);
+  record('win: earned title and subtitle are shown', winAwards.visible && winAwards.title.length > 0
+    && winAwards.subtitle.length > 0, JSON.stringify(winAwards));
+  record('win: six score parts add to the displayed total', winAwards.rows === 6
+    && winAwards.total > 0 && winAwards.sum === winAwards.total, JSON.stringify(winAwards));
+  record('win: integrity score reflects the damaged keep at finish', winAwards.integrity < 100
+    && winAwards.integrityPoints === winAwards.integrity * 20, JSON.stringify(winAwards));
+  record('score record: first win is saved and marked NEW BEST SCORE', winAwards.best.startsWith('NEW BEST SCORE')
+    && winAwards.stored === winAwards.total && winAwards.gameBest === winAwards.total, JSON.stringify(winAwards));
 
   // Restart resets the win and returns all hearts and embers.
   await run("document.getElementById('restart-btn').click()");
@@ -249,6 +274,54 @@
   record('restart: fresh keep', again.mode === 'play' && again.integrity === 100 && again.embers === 0
     && again.hearts === 3 && again.planks > 0, JSON.stringify(again));
 
+  // A slower, damaged win must keep the first record; New World must then change the actual layout.
+  await run(`(() => { const g = window.__game; const b = g.world.beacon;
+    g.embers = 5; g.hearts = 1; g.time = 179; g.shock(20);
+    g.player.pos = [b.x + 0.5, b.y - 2, b.z + 2.5]; g.player.vel = [0, 0, 0]; g.tryBeacon(); })()`);
+  const lowerRun = await run(`(() => ({ best: document.getElementById('score-record').textContent,
+    score: Number(document.getElementById('total-score').textContent.replaceAll(',', '')),
+    saved: Number(localStorage.getItem('skyfall-keep-best-score')) }))()`);
+  record('score record: a lower-quality win does not replace the saved best', lowerRun.score < winAwards.total
+    && lowerRun.saved === winAwards.total && lowerRun.best === `Best score · ${winAwards.total.toLocaleString('en-US')}`,
+    JSON.stringify(lowerRun));
+  record('title: a close-call victory earns Last Ember',
+    await run("document.getElementById('earned-title').textContent === 'Last Ember'"));
+  for (const [integrity, hearts, time, expected] of [
+    [70, 2, 150, 'Beacon Warden'], [100, 3, 90, 'Crown of Coals'],
+  ]) {
+    await run(`(() => { const g = window.__game; g.begin();
+      g.shock(${integrity}); g.embers = 5; g.hearts = ${hearts}; g.time = ${time};
+      const b = g.world.beacon; g.player.pos = [b.x + 0.5, b.y - 2, b.z + 2.5];
+      g.tryBeacon(); })()`);
+    record(`title: performance tier earns ${expected}`,
+      (await run("document.getElementById('earned-title').textContent")) === expected);
+  }
+  const recordBeforeReload = await run('window.__game.bestScore');
+  await rpc('Page.reload');
+  for (let i = 0; i < 100; i += 1) {
+    if (await run('Boolean(window.__game)')) break;
+    await sleep(150);
+  }
+  record('score record: best survives a full page reload',
+    (await run('window.__game.bestScore')) === recordBeforeReload);
+  await run('window.__game.begin()');
+  const oldWorld = await run(`(() => { const g = window.__game;
+    return { seed: g.seed, layout: g.world.crustCells.map(c => [c.x, c.y, c.z, g.world.get(c.x, c.y, c.z)].join(':')).join('|') };
+  })()`);
+  await run("document.getElementById('new-world-btn').click()");
+  await sleep(600);
+  const newWorld = await run(`(() => { const g = window.__game;
+    return { mode: g.mode, seed: g.seed,
+      layout: g.world.crustCells.map(c => [c.x, c.y, c.z, g.world.get(c.x, c.y, c.z)].join(':')).join('|'),
+      integrity: Math.round(g.world.integrity()), embers: g.embers, hearts: g.hearts,
+      supported: g.world.isSolid(Math.floor(g.player.pos[0]), Math.floor(g.player.pos[1] - 1), Math.floor(g.player.pos[2])) };
+  })()`);
+  await advance(0.25);
+  record('New World: new seed and generated layout start a playable fresh run', newWorld.mode === 'play'
+    && newWorld.seed !== oldWorld.seed && newWorld.layout !== oldWorld.layout
+    && newWorld.integrity === 100 && newWorld.embers === 0 && newWorld.hearts === 3 && newWorld.supported
+    && (await run('window.__game.time > 0')), JSON.stringify({ ...newWorld, layout: '[changed]' }));
+
   // Collapse remains an immediate loss, and restart recovers a new keep.
   await run(`(() => { const g = window.__game;
     for (const cell of g.world.crustCells) g.world.set(cell.x, cell.y, cell.z, 0);
@@ -256,6 +329,7 @@
   await advance(1 / 60);
   record('lose: island collapse ends the run immediately', (await run('window.__game.mode')) === 'end'
     && (await run('window.__game.outcome && window.__game.outcome.reason')) === 'collapse');
+  record('lose: victory awards are hidden', await run("getComputedStyle(document.getElementById('win-awards')).display === 'none'"));
   await run("document.getElementById('restart-btn').click()");
   await sleep(500);
   record('restart after collapse: play again', (await run('window.__game.mode')) === 'play');

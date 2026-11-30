@@ -77,6 +77,16 @@ const unit = (v) => {
   return [v[0] / len, v[1] / len, v[2] / len];
 };
 
+// Every staged view uses this same deep-violet sky and blood-red horizon. The cool field leaves
+// the beacon gold legible without turning one composition into a different time of day.
+const EMBERKEEP_SKY = {
+  zenith: [0.31, 0.13, 0.58],
+  horizon: [0.48, 0.055, 0.15],
+  nadir: [0.11, 0.035, 0.16],
+  fog: [0.31, 0.13, 0.35],
+  sunGlow: 0.28,
+};
+
 /**
  * The sky direction under a point of the frame, given as NDC (-1..1 in x and y). Each stage can put
  * the moon where its composition has room, instead of one fixed corner that half the shots miss.
@@ -210,17 +220,6 @@ const SHOTS = {
     game.pig.targetX = 27.4;
     game.pig.targetZ = 29.6;
     game.pig.speed = 0;
-    // A brighter sunset for the cover: violet overhead, red through the middle, orange at the
-    // horizon. The live shader still supplies the moon, nebula and shooting stars.
-    game.shotSky = {
-      zenith: [0.49, 0.25, 0.73],
-      horizon: [1.0, 0.49, 0.15],
-      coverSunset: true,
-      nadir: [0.33, 0.1, 0.2],
-      fog: [0.76, 0.53, 0.88],
-      sunGlow: 1.0,
-    };
-
     // The cover carries the twist too: the east rim — the one edge the poster leaves in view, at
     // the right of the frame — is already giving way. The bite is cut out of the real crust, its
     // neighbours are cracked orange and the pieces are tumbling into the void beside it.
@@ -479,6 +478,11 @@ const SHOTS = {
     game.time = 97;
     game.repaired = 18;
     game.slot = 7;
+    game.hearts = 3;
+    game.blocksPlaced = 18;
+    game.blocksMined = 34;
+    game.goldEarned = 14;
+    game.gold = 2;
     const beacon = game.world.beacon;
     game.teleport(beacon.x + 0.5, beacon.z + 4.5, 0, 0, ISLES.beacon.top + 1);
     facePoint(game.player, [beacon.x + 0.5, beacon.y + 0.5, beacon.z + 0.5]);
@@ -498,23 +502,15 @@ const SHOTS = {
     vistaZombie(game, 77, 34, 36);
     game.setPig(32, 26, -2.1);
     const screen = document.getElementById('screen-end');
-    screen.style.cssText = 'justify-content:flex-start;align-items:flex-start;padding:34px;background:linear-gradient(90deg,#09131eaa,transparent 38%)';
+    screen.style.cssText = window.innerWidth <= 600
+      ? 'justify-content:flex-start;align-items:flex-start;padding:12px;overflow-y:auto;background:linear-gradient(90deg,#09131eee,#09131eaa 72%,transparent)'
+      : 'justify-content:flex-start;align-items:flex-start;padding:28px;background:linear-gradient(90deg,#09131eee,#09131eaa 48%,transparent 76%)';
     const card = screen.querySelector('.end-card');
     card.style.cssText = window.innerWidth <= 600
-      ? 'width:205px;padding:12px;gap:9px;background:#0b192be6'
-      : 'width:370px;padding:24px;background:#0b192be6';
+      ? 'width:285px;padding:10px;gap:6px;background:#0b192bf2'
+      : 'width:430px;padding:20px;background:#0b192be8';
 
-    document.getElementById('end-title').style.fontSize = window.innerWidth <= 600 ? '52px' : '88px';
-
-    // Another dawn, earned by the win. The existing moon, nebula and meteors are still rendered
-    // by the live sky shader, through a honey/rose gradient instead of the title's violet dusk.
-    game.shotSky = {
-      zenith: [0.75, 0.49, 0.37],
-      horizon: [1.0, 0.81, 0.46],
-      nadir: [0.36, 0.22, 0.32],
-      fog: [0.92, 0.70, 0.44],
-      sunGlow: 1.0,
-    };
+    document.getElementById('end-title').style.fontSize = window.innerWidth <= 600 ? '42px' : '74px';
     game.shotMoon = moonBehind(game.player.lookDir(), 0.67, 0.67);
     game.syncHud();
   },
@@ -540,6 +536,7 @@ export async function stageShot(game, name) {
   game.hud.prompt(null);
   const stage = SHOTS[name];
   if (stage) stage(game);
+  game.shotSky = { ...EMBERKEEP_SKY };
   // Three frames: one to rebuild the dirty chunks, one to upload them, one to settle the HUD.
   await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   // The pickup note is raised only now: software WebGL can spend seconds uploading chunks, and a

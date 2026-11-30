@@ -141,6 +141,16 @@
       <span class="end-card__kicker" id="end-kicker">Run over</span>
       <h2 id="end-title">The keep fell</h2>
       <p id="end-text">The last turf slipped into the void.</p>
+      <section class="win-awards" id="win-awards" aria-label="Victory title and score" hidden>
+        <div class="earned-title">
+          <span class="earned-title__kicker">Title earned</span>
+          <strong class="earned-title__name" id="earned-title">Last Ember</strong>
+          <span class="earned-title__subtitle" id="earned-subtitle"></span>
+        </div>
+        <div class="score-breakdown" id="score-breakdown" aria-label="Score breakdown"></div>
+        <div class="score-total"><span>Total score</span><strong id="total-score">0</strong></div>
+        <p class="score-record" id="score-record" aria-live="polite"></p>
+      </section>
       <div class="end-card__stats">
         <div class="end-stat"><strong id="end-integrity">0%</strong><span>Integrity</span></div>
         <div class="end-stat"><strong id="end-time">0:00</strong><span>Time aloft</span></div>
@@ -148,8 +158,9 @@
       </div>
       <div class="poster__actions">
         <button class="btn" id="restart-btn" type="button">Rebuild the keep</button>
-        <span class="poster__best">Best integrity held: <b id="end-best">--</b></span>
+        <button class="btn btn--ghost" id="new-world-btn" type="button">New world</button>
       </div>
+      <span class="poster__best">Best integrity held: <b id="end-best">--</b></span>
     </div>
   </section>
 
